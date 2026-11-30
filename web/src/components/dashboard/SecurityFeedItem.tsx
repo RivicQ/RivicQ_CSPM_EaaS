@@ -17,8 +17,16 @@ const SecurityFeedItem: React.FC<SecurityFeedItemProps> = ({ message, severity, 
 
   return (
     <Box
+      component={onClick ? 'button' : 'div'}
+      type={onClick ? 'button' : undefined}
       onClick={onClick}
+      aria-label={onClick ? `Inspect feed event: ${message}` : undefined}
       sx={{
+        width: 'calc(100% + 16px)',
+        font: 'inherit',
+        color: 'var(--rvq-text)',
+        textAlign: 'left',
+        border: 0,
         cursor: onClick ? 'pointer' : 'default',
         display: 'flex',
         gap: 1.5,
@@ -27,8 +35,9 @@ const SecurityFeedItem: React.FC<SecurityFeedItemProps> = ({ message, severity, 
         mx: -1,
         borderRadius: `${dashboardDesign.radius.sm}px`,
         transition: dashboardDesign.motion.transition,
+        '&:focus-visible': { outline: '2px solid var(--rvq-accent)', outlineOffset: -2 },
         '&:hover': { bgcolor: theme.palette.action.hover },
-        '&:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
+        '&:not(:last-child)': { borderBottom: 1, borderColor: 'var(--rvq-border)' },
       }}
     >
       <Box

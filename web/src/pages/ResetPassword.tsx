@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { ArrowBack, Lock } from '@mui/icons-material';
 import { authService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AuthChrome from '../components/brand/AuthChrome';
-import { ARCHIFY_FONTS, nebulaCardSx } from '../theme/nebulaSurfaces';
+import { ARCHIFY_FONTS, nebulaCardSx, nebulaChipSx } from '../theme/nebulaSurfaces';
 
 const cardSx = {
   ...nebulaCardSx,
@@ -52,10 +52,21 @@ const ResetPassword: React.FC = () => {
     <AuthChrome>
       <Card sx={cardSx} elevation={0}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>Set a new password</Typography>
-          <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+          <Typography
+            component="h1"
+            variant="h4"
+            sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}
+          >
+            Set a new password
+          </Typography>
+          <Typography sx={{ color: 'var(--rvq-text-secondary)', mt: 1, mb: 2, lineHeight: 1.6 }}>
             Enter the reset token provided by your operator. Tokens expire in 30 minutes, are single-use, and must be submitted in this form (not in the URL).
           </Typography>
+          <Box role="note" sx={{ mb: 3 }}>
+            <Box sx={{ ...nebulaChipSx, display: 'inline-flex' }}>
+              {backendReachable ? 'API-backed · no mailbox product' : 'Integration pending · API required'}
+            </Box>
+          </Box>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           {done ? (
             <Stack spacing={2}>

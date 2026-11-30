@@ -444,11 +444,7 @@ func ResolveSecurityEvent(db *database.DB, logger *logrus.Logger) gin.HandlerFun
 			c.JSON(http.StatusOK, gin.H{"id": id, "resolved": true, "demo_mode": true})
 			return
 		}
-		event := &database.SecurityEvent{
-			ID:       id,
-			Resolved: true,
-		}
-		rows, err := db.Exec("UPDATE security_events SET resolved = true, updated_at = NOW() WHERE id = $1", id)
+		rows, err := db.Exec("UPDATE security_events SET resolved = true, updated_at = NOW() WHERE id = $1 AND tenant_id = $2", id, requestTenant(c))
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to resolve event"})
 			return
@@ -458,7 +454,6 @@ func ResolveSecurityEvent(db *database.DB, logger *logrus.Logger) gin.HandlerFun
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
 			return
 		}
-		_ = event
 		c.JSON(http.StatusOK, gin.H{"id": id, "resolved": true})
 	}
 }

@@ -158,6 +158,10 @@ func (h *CNCFHandler) UpdateTool(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid tool ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
 	var req struct {
 		Endpoint string `json:"endpoint"`
@@ -175,11 +179,16 @@ func (h *CNCFHandler) UpdateTool(c *gin.Context) {
 		    status = COALESCE(NULLIF($2, ''), status),
 		    version = COALESCE(NULLIF($3, ''), version),
 		    updated_at = NOW()
-		WHERE id = $4
+		WHERE id = $4 AND tenant_id = $5
 	`
-	_, err = h.db.Exec(query, req.Endpoint, req.Status, req.Version, toolID)
+	result, err := h.db.Exec(query, req.Endpoint, req.Status, req.Version, toolID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update tool"})
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tool not found"})
 		return
 	}
 
@@ -197,10 +206,19 @@ func (h *CNCFHandler) DeleteTool(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid tool ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
-	_, err = h.db.Exec("DELETE FROM cncf_tools WHERE id = $1", toolID)
+	result, err := h.db.Exec("DELETE FROM cncf_tools WHERE id = $1 AND tenant_id = $2", toolID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete tool"})
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tool not found"})
 		return
 	}
 

@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "RivicQ Platform Modernization Architecture",
+    "subtitle": "Committed HEAD topology; P0 hardening shown as work-in-progress cards",
+    "output": ".archify/architecture-rivicq-platform-modernization-20261130-135518/rivicq-platform-modernization.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "git@github.com:RivicQ/RivicQ_CSPM_EaaS.git",
+      "revision": "41f8d90b7f47d75a5b55788b44ae813fee474d40",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "operator",
+      "type": "external",
+      "label": "Security operator",
+      "sublabel": "browser user",
+      "pos": [40, 320],
+      "size": [132, 62]
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "RivicQ UI",
+      "sublabel": "React console",
+      "pos": [240, 320],
+      "size": [150, 64],
+      "sources": [
+        { "path": "web/src/index.tsx", "line": 7, "label": "React root" }
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "security",
+      "label": "Gin HTTP edge",
+      "sublabel": "middleware + edition config",
+      "pos": [470, 320],
+      "size": [158, 64],
+      "sources": [
+        { "path": "internal/server/server.go", "line": 86, "label": "optional DB" },
+        { "path": "internal/server/server.go", "line": 88, "label": "middleware" }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "Auth + tenant gates",
+      "sublabel": "password policy · JWT tenant",
+      "pos": [730, 210],
+      "size": [164, 64],
+      "sources": [
+        { "path": "internal/authn/password.go", "line": 12, "label": "password floor" },
+        { "path": "internal/authn/password.go", "line": 44, "label": "password validation" },
+        { "path": "internal/api/enterprise/tenancy.go", "line": 46, "label": "tenant fail-closed" }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Edition API handlers",
+      "sublabel": "OSS · Professional · Enterprise",
+      "pos": [730, 420],
+      "size": [164, 64],
+      "sources": [
+        { "path": "internal/api/enterprise/handlers.go", "line": 95, "label": "handler routes" },
+        { "path": "internal/api/enterprise/handlers.go", "line": 109, "label": "shared routes" }
+      ]
+    },
+    {
+      "id": "scanners",
+      "type": "cloud",
+      "label": "Scanner adapters",
+      "sublabel": "CBOM · cloud · K8s",
+      "pos": [920, 180],
+      "size": [158, 64],
+      "sources": [
+        { "path": "internal/api/enterprise/handlers.go", "line": 154, "label": "cloud config" },
+        { "path": "internal/api/enterprise/handlers.go", "line": 114, "label": "CBOM scan" }
+      ]
+    },
+    {
+      "id": "entDb",
+      "type": "database",
+      "label": "Enterprise database",
+      "sublabel": "separate or shared core DB",
+      "pos": [870, 310],
+      "size": [158, 64],
+      "sources": [
+        { "path": "internal/api/enterprise/handlers.go", "line": 46, "label": "separate DB" },
+        { "path": "internal/api/enterprise/handlers.go", "line": 52, "label": "shared DB" }
+      ]
+    },
+    {
+      "id": "coreDb",
+      "type": "database",
+      "label": "Core database",
+      "sublabel": "tenant-scoped records",
+      "pos": [920, 450],
+      "size": [158, 64],
+      "sources": [
+        { "path": "internal/server/server.go", "line": 90, "label": "core migrations" },
+        { "path": "internal/database/migrations.go", "line": 83, "label": "security events" },
+        { "path": "internal/database/migrations.go", "line": 144, "label": "cloud accounts" }
+      ]
+    },
+    {
+      "id": "providers",
+      "type": "external",
+      "label": "External evidence",
+      "sublabel": "cloud APIs · quantum providers",
+      "pos": [1160, 180],
+      "size": [162, 64],
+      "sources": [
+        { "path": "internal/gcpcloud/client.go", "line": 27, "label": "GCP client" },
+        { "path": "internal/quantum/ibm_quantum.go", "line": 79, "label": "IBM client" }
+      ]
+    },
+    {
+      "id": "ci",
+      "type": "external",
+      "label": "CI quality gates",
+      "sublabel": "govulncheck · Pages verifier",
+      "pos": [1070, 310],
+      "size": [162, 64],
+      "sources": [
+        { "path": ".github/workflows/demo-ci.yml", "line": 35, "label": "govulncheck gate" }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Browser",
+      "wraps": ["operator", "web"],
+      "pad": 18
+    },
+    {
+      "kind": "security-group",
+      "label": "Application control plane",
+      "wraps": ["gateway", "auth", "api"],
+      "pad": 16
+    },
+    {
+      "kind": "region",
+      "label": "Persistence and evidence adapters",
+      "wraps": ["scanners", "entDb", "coreDb", "providers", "ci"],
+      "pad": 18
+    }
+  ],
+  "connections": [
+    { "from": "operator", "to": "web", "label": "HTTPS / UI", "variant": "emphasis" },
+    { "from": "web", "to": "gateway", "label": "REST / JSON", "variant": "emphasis" },
+    { "from": "gateway", "to": "auth", "label": "identity + tenant", "variant": "security" },
+    { "from": "auth", "to": "api", "label": "authorized request", "variant": "security" },
+    { "from": "gateway", "to": "api", "label": "edition route", "variant": "emphasis" },
+    { "from": "api", "to": "scanners", "label": "scan jobs", "variant": "dashed" },
+    { "from": "api", "to": "entDb", "label": "enterprise SQL", "variant": "emphasis" },
+    { "from": "api", "to": "coreDb", "label": "tenant-scoped SQL", "variant": "emphasis" },
+    { "from": "scanners", "to": "providers", "label": "SDK / API", "variant": "dashed" },
+    { "from": "ci", "to": "gateway", "label": "build gate", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Evidence boundary",
+      "items": [
+        "Sources cite committed HEAD bytes only; the modernization worktree was dirty at authoring time",
+        "Enterprise tables use a separate database when configured, otherwise share the core database",
+        "External integrations report unavailable until real credentials and providers are configured"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "P0 hardening in progress",
+      "items": [
+        "ID-only handlers were changed to require tenant predicates and fail-closed context",
+        "Enterprise migrations add missing columns with additive IF NOT EXISTS statements",
+        "Registration password UX now mirrors the backend 12-to-72 byte policy"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Verified and not claimed",
+      "items": [
+        "Go build, test, vet, gofmt, and govulncheck pass in the working tree",
+        "Web type-check, lint, and targeted Jest suites pass in the working tree",
+        "Production deployment is not claimed; external configuration and high-severity findings remain blockers"
+      ]
+    }
+  ]
+}

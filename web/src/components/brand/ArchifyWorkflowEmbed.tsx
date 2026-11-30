@@ -8,17 +8,12 @@ import {
 } from '../../data/archifyDiagrams';
 
 type ArchifyWorkflowEmbedProps = {
-  /**
-   * Console reference: one line, no iframe.
-   * The operator app stays the page. The full stage stays on archify/site.
-   */
   compact?: boolean;
   diagramId?: ArchifyDiagramId;
   kicker?: string;
   title?: string;
 };
 
-/** Matches archify/site sys-card plates. Never a viewport-height frame. */
 const PLATE_HEIGHT = 132;
 
 const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
@@ -31,6 +26,7 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
   const present = archifyDiagramHref(diagram.file, 'present');
   const embed = archifyDiagramHref(diagram.file, 'embed');
   const heading = title || diagram.question;
+  const captionId = `archify-reference-${diagram.id}`;
 
   if (compact) {
     return (
@@ -41,6 +37,7 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
         alignItems="center"
         sx={{
           mt: 1.5,
+          position: 'relative' as const,
           px: 1.25,
           py: 0.5,
           minHeight: 40,
@@ -76,10 +73,20 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
           href={present}
           target="_blank"
           rel="noopener noreferrer"
-          sx={{ flexShrink: 0, minHeight: 32, color: NEBULA.text, textTransform: 'none' }}
+          aria-describedby={captionId}
+          sx={{
+            flexShrink: 0,
+            minHeight: 32,
+            color: NEBULA.text,
+            textTransform: 'none',
+            '&:focus-visible': { outline: `2px solid ${NEBULA.accent}`, outlineOffset: 2 },
+          }}
         >
           Open map
         </Button>
+        <Typography id={captionId} sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+          Static Archify reference diagram; not live telemetry.
+        </Typography>
       </Stack>
     );
   }
@@ -108,7 +115,13 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
           href={present}
           target="_blank"
           rel="noopener noreferrer"
-          sx={{ color: NEBULA.muted, textTransform: 'none', minHeight: 32 }}
+          aria-describedby={captionId}
+          sx={{
+            color: NEBULA.muted,
+            textTransform: 'none',
+            minHeight: 32,
+            '&:focus-visible': { outline: `2px solid ${NEBULA.accent}`, outlineOffset: 2 },
+          }}
         >
           Open diagram
         </Button>
@@ -119,6 +132,7 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
         target="_blank"
         rel="noopener noreferrer"
         aria-label={diagram.previewTitle}
+        aria-describedby={captionId}
         sx={{
           display: 'block',
           position: 'relative',
@@ -126,9 +140,10 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
           overflow: 'hidden',
           borderRadius: '12px',
           border: '1px solid',
-          borderColor: 'rgba(255,255,255,0.12)',
+          borderColor: NEBULA.line,
           bgcolor: NEBULA.ink,
           textDecoration: 'none',
+          '&:focus-visible': { outline: `2px solid ${NEBULA.accent}`, outlineOffset: 2 },
         }}
       >
         <Box
@@ -151,6 +166,9 @@ const ArchifyWorkflowEmbed: React.FC<ArchifyWorkflowEmbedProps> = ({
       </Box>
       <Typography sx={{ mt: 0.75, color: NEBULA.muted, fontSize: '0.8125rem', maxWidth: 640 }}>
         {heading}
+      </Typography>
+      <Typography id={captionId} sx={{ mt: 0.25, color: NEBULA.faint, fontSize: '0.6875rem', maxWidth: 640 }}>
+        Static Archify reference diagram · not live telemetry.
       </Typography>
     </Box>
   );

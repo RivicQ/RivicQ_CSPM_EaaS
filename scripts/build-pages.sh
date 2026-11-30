@@ -41,6 +41,25 @@ npx --yes redoc-cli@0.13.21 bundle docs/openapi.yaml -o web/build/api/index.html
 echo "==> SPA fallback (404.html)"
 cp web/build/index.html web/build/404.html
 
+write_spa_entries() {
+  node - "$@" <<'NODE'
+const fs = require('fs');
+const routes = process.argv.slice(2);
+const base = '/RivicQ_CSPM_EaaS';
+const source = fs.readFileSync('web/build/index.html', 'utf8');
+if (!source.includes('<head>')) throw new Error('index.html has no <head>');
+for (const route of routes) {
+  const target = base + route;
+  const bootstrap = `<script>history.replaceState(null,"",${JSON.stringify(target)}+window.location.search+window.location.hash);</script>`;
+  fs.mkdirSync(`web/build${route}`, { recursive: true });
+  fs.writeFileSync(`web/build${route}/index.html`, source.replace('<head>', `<head>${bootstrap}`));
+}
+NODE
+}
+
+echo "==> SPA route entries"
+write_spa_entries /demo /workflows /dashboard /pricing /register /login /contact
+
 echo "==> Building RivicQ Graph (fabric/)"
 ( cd fabric && npm ci --no-audit --no-fund --prefer-offline && npm run build )
 
@@ -67,8 +86,9 @@ cp docs/quantum-sdk.md docs/plugin-development.md docs/security-intelligence.md 
    docs/PRODUCTION_READINESS.md docs/SECURITY_FINDINGS.md \
    docs/PRD.md docs/BRD.md docs/SRD.md docs/TRD.md docs/FIRMWARE_ANALYSIS.md \
    docs/CLIENT_DEMO_VERIFICATION.md \
-   docs/ALPHA_BETA_TEST_REPORT.md docs/API_GUIDE.md docs/EAAS_*.md \
-   docs/PRD_TRACEABILITY_MATRIX.md web/build/docs/
+    docs/ALPHA_BETA_TEST_REPORT.md docs/API_GUIDE.md docs/EAAS_*.md \
+    docs/PRD_TRACEABILITY_MATRIX.md docs/OSS_TO_ENTERPRISE_ARCHITECTURE_SECURITY_REVIEW.md \
+    docs/UX_REDESIGN_REPORT.md web/build/docs/
 cp docs/CAPABILITIES.yaml web/build/capabilities.yaml
 cp docs/ux/*.md web/build/docs/ux/ 2>/dev/null || true
 cp docs/contact.html docs/read.html docs/index.html web/build/docs/

@@ -1,6 +1,6 @@
 # RivicQ Security Cloud — core product UX / UI
 
-Deep-space nebula chrome: black canvas `#000000`, violet accent `#7C3AED`, Inter, pill CTAs, sparse starfield. Public pages (Home, Product, CSPM, CBOM, PQC, Enterprise, Security, Pricing, Request demo, IBM, Contact) share `PublicShell`. Overview (`/dashboard`) opens on an inbox queue — not a circular posture gauge. Light mode remains available. This is not IBM Carbon or IBM Plex.
+Deep-space nebula chrome is the dark default: black canvas `#000000`, violet accent `#7C3AED`, Inter, pill CTAs, sparse starfield. Light mode is user-switchable and persists in `rivicq.theme.mode`; both modes use the same semantic `--rvq-*` tokens. Public pages (Home, Product, CSPM, CBOM, PQC, Enterprise, Security, Pricing, Request demo, IBM, Contact) share `PublicShell`; the global footer states `RivicQ GmbH i.G.`. Overview (`/dashboard`) opens on an inbox queue — not a circular posture gauge. This is not IBM Carbon or IBM Plex.
 
 Live surfaces: public home, Community workspace, CBOM/SBOM hubs, docs hub, marketing, RivicQ Graph demo (`/fabric`, formerly NEXUS / FABRIC).
 

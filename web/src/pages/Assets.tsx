@@ -8,14 +8,17 @@ import {
   Search, Refresh, Download, Visibility, Security, Assessment, Storage,
   Cloud, Category, Warning, CheckCircle,
 } from '@mui/icons-material';
+import Alert from '@mui/material/Alert';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { inventoryService } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { downloadJSON, printBrandedReport } from '../utils/reportExport';
 import PageFrame from '../components/PageFrame';
 import StatCard from '../components/dashboard/StatCard';
 import { GlassCard, EmptyState, DetailTabs, TabPanel } from '../components/ui';
 import { metricValueSx } from '../theme/designSystem';
+import { archifyChipTypographySx } from '../theme/nebulaSurfaces';
 import { categoryColor } from '../theme/chartTheme';
 import { tokens } from '../theme/tokens';
 import { normalizeAssets, normalizeSummary } from '../data/workspaceDemo';
@@ -30,6 +33,7 @@ const CATEGORY_META: Record<string, { color: string; desc: string }> = {
 
 const Assets: React.FC = () => {
   const navigate = useNavigate();
+  const { isDemo } = useAuth();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(0);
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
@@ -38,7 +42,7 @@ const Assets: React.FC = () => {
   const [page, setPage] = useState(1);
   const rowsPerPage = 25;
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['assets'],
     queryFn: () => inventoryService.getAssets().then((r) => r.data),
     retry: 1,
@@ -70,6 +74,7 @@ const Assets: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(filteredAssets.length / rowsPerPage));
 
   const migrationQueue = assets.filter((a) => !(a.quantum_safe || a.quantumSafe));
+  const riskQueue = assets.filter((a) => ['HIGH', 'CRITICAL'].includes((a.risk_level || a.riskLevel || '').toUpperCase()));
 
   const getRiskColor = (level: string): 'success' | 'warning' | 'error' | 'default' => {
     switch (level?.toUpperCase()) {
@@ -87,7 +92,7 @@ const Assets: React.FC = () => {
 
   const renderAssetTable = (rows: any[]) => (
     <TableContainer>
-      <Table size="small">
+      <Table size="small" aria-label="Cryptographic assets">
         <TableHead>
           <TableRow>
             <TableCell padding="checkbox" />
@@ -120,7 +125,7 @@ const Assets: React.FC = () => {
               <TableCell><Chip label={asset.risk_level || asset.riskLevel || 'UNKNOWN'} color={getRiskColor(asset.risk_level || asset.riskLevel)} size="small" /></TableCell>
               <TableCell><Chip label={asset.quantum_safe || asset.quantumSafe ? 'PQC-ready' : 'Classical'} color={asset.quantum_safe || asset.quantumSafe ? 'success' : 'warning'} size="small" variant="outlined" /></TableCell>
               <TableCell align="right">
-                <IconButton size="small" onClick={() => navigate(`/assets/${asset.id}`)}><Visibility fontSize="small" /></IconButton>
+                <IconButton size="small" aria-label={`View asset ${asset.name}`} onClick={() => navigate(`/assets/${asset.id}`)}><Visibility fontSize="small" /></IconButton>
               </TableCell>
             </TableRow>
           ))}
@@ -131,8 +136,9 @@ const Assets: React.FC = () => {
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
+      <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" minHeight={400} gap={2} role="status">
         <CircularProgress size={36} thickness={3} />
+        <Typography color="text.secondary" variant="body2">Loading cryptographic inventory…</Typography>
       </Box>
     );
   }
@@ -145,6 +151,19 @@ const Assets: React.FC = () => {
       badge={`${summary.total_assets} tracked`}
       secondaryAction={<Button variant="outlined" startIcon={<Refresh />} onClick={() => refetch()}>Refresh</Button>}
     >
+      {isError && (
+        <Alert severity="warning" sx={{ mb: 1.25 }} action={<Button color="inherit" size="small" onClick={() => refetch()}>Retry</Button>}>
+          Inventory API unreachable. The table below shows only locally cached data, if any.
+        </Alert>
+      )}
+      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.25 }}>
+        <Chip label="Beta implemented" size="small" variant="outlined" sx={archifyChipTypographySx} />
+        <Typography variant="caption" color="text.secondary">
+          {isDemo
+            ? 'Labeled demo inventory only. No customer assets are substituted or mixed in.'
+            : 'Scan-derived inventory from this workspace; no demo assets are mixed in.'}
+        </Typography>
+      </Stack>
       <Grid container spacing={1.25} sx={{ mb: 1.25 }}>
         <Grid item xs={6} sm={3}><StatCard label="Total" value={summary.total_assets} icon={<Storage sx={{ fontSize: 20 }} />} accent={tokens.colors.rivicq[500]} delay={0} /></Grid>
         <Grid item xs={6} sm={3}><StatCard label="Quantum Safe" value={summary.quantum_safe_count} icon={<Security sx={{ fontSize: 20 }} />} accent={tokens.colors.crypto.low} delay={1} /></Grid>
@@ -173,6 +192,7 @@ const Assets: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               InputProps={{ startAdornment: <InputAdornment position="start"><Search /></InputAdornment> }}
+              inputProps={{ 'aria-label': 'Search assets by name or algorithm' }}
               sx={{ flex: 1, minWidth: 200 }}
             />
             <TextField
@@ -222,13 +242,16 @@ const Assets: React.FC = () => {
         </TabPanel>
 
         <TabPanel value={tab} index={1}>
+          {Object.keys(summary.by_category).length === 0 && (
+            <EmptyState icon={<Category />} title="No categories reported" description="The inventory summary API did not return category counts." />
+          )}
           <Grid container spacing={2}>
             {Object.entries(summary.by_category).map(([cat, count]) => {
               const meta = CATEGORY_META[cat] ?? { color: tokens.colors.rivicq[400], desc: 'Discovered assets' };
               const pct = summary.total_assets ? Math.round((count / summary.total_assets) * 100) : 0;
               return (
                 <Grid item xs={12} sm={6} md={4} key={cat}>
-                  <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: 'divider', height: '100%' }}>
+                  <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: 'var(--rvq-border)', height: '100%' }}>
                     <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
                       <Typography variant="subtitle2" fontWeight={700} sx={{ textTransform: 'capitalize' }}>{cat}</Typography>
                       <Chip label={count} size="small" sx={{ bgcolor: `${meta.color}18`, color: meta.color, fontWeight: 700 }} />
@@ -244,10 +267,13 @@ const Assets: React.FC = () => {
         </TabPanel>
 
         <TabPanel value={tab} index={2}>
+          {Object.keys(summary.by_cloud_provider).length === 0 && (
+            <EmptyState icon={<Cloud />} title="No cloud providers reported" description="The inventory summary API did not return provider counts." />
+          )}
           <Grid container spacing={2.5}>
             {Object.entries(summary.by_cloud_provider).map(([provider, count]) => (
               <Grid item xs={12} md={6} key={provider}>
-                <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: 'divider' }}>
+                <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: 'var(--rvq-border)' }}>
                   <Stack direction="row" spacing={1} alignItems="center" mb={1}>
                     <Cloud color="primary" fontSize="small" />
                     <Typography fontWeight={700} sx={{ textTransform: 'uppercase' }}>{provider.replace('_', ' ')}</Typography>
@@ -281,9 +307,11 @@ const Assets: React.FC = () => {
         </TabPanel>
 
         <TabPanel value={tab} index={4}>
+          {riskQueue.length === 0 && (
+            <EmptyState icon={<Warning />} title="No high or critical assets" description="The current inventory has no assets in this risk band." />
+          )}
           <Stack spacing={1.5}>
-            {assets
-              .filter((a) => ['HIGH', 'CRITICAL'].includes((a.risk_level || a.riskLevel || '').toUpperCase()))
+            {riskQueue
               .slice(0, 8)
               .map((asset) => (
                 <Box key={asset.id} sx={{ p: 2, borderRadius: 2, bgcolor: 'action.hover', borderLeft: 4, borderColor: getRiskColor(asset.risk_level || asset.riskLevel) === 'error' ? 'error.main' : 'warning.main' }}>

@@ -30,7 +30,7 @@ How we verify the engine, API, frontend, and datasets, and the rules reviewers e
 | Firmware/identity | `internal/firmware`, `internal/identity` | fixture parsing, size limits, RBAC `cbom:read`/`scans:start` on `/api/v1/firmware/*`, `/api/v1/identity/*` (`docs/FIRMWARE_IDENTITY_API.md`) |
 | Enterprise startup | `tests/enterprise/enterprise_test.go`, `main_test.go`, `hardened_bootstrap_test.go` | enterprise routes, license-key bootstrap, hardened flags |
 | Stress/ISLA | `tests/enterprise/stress_test.go` | concurrency baseline + custom ISLA (isolation) plan |
-| Frontend | `web/src` tests | auth gating renders, forms validate, theme toggle, query wiring |
+| Frontend | `web/src` tests | auth gating renders, forms validate, dual-theme state/persistence, grouped navigation, global footer, query wiring |
 
 ## 3. Running the suite
 
@@ -79,7 +79,7 @@ Rules: values come from **real detector output** (`must_match` copied from actua
 
 - Scanner accuracy regression is maintained in `docs/RIVICQ_SCANNER_ACCURACY.md` and enforced by the fixture harness (evergreen tests) — PRs that change detection must update expected output, never skip the harness.
 - Benchmark regressions are computed in `tests/bench/` + `scripts/compare_benchmarks.py`; `ci-cd.yml` `performance-tests` fails at > 20% regression. Refresh the baseline only via `update-benchmark-baseline.yml` after intentional engine changes.
-- Timing-dependent tests use generous thresholds and are excluded from `-short` when they need the DB.
+- Timing-dependent tests use generous thresholds and are excluded from `-short` when they need the DB. Slow full-suite React tests may set an explicit `jest.setTimeout`; `BetaSignup.test.tsx` and `AuthPage.network.test.tsx` use 30s because they passed in isolation but hit the default/15s limits under parallel full-suite load.
 
 ## 6. What a PR needs (contribution rule)
 

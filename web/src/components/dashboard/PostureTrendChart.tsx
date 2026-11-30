@@ -162,12 +162,12 @@ const PostureTrendChart: React.FC<PostureTrendChartProps> = ({
                     cy={cy}
                     r={isActive ? 5 : 3}
                     fill={isActive ? tokens.colors.rivicq[600] : tokens.colors.rivicq[500]}
-                    stroke="#fff"
+                    stroke="var(--rvq-surface)"
                     strokeWidth={isActive ? 2 : 0}
                   />
                 );
               }}
-              activeDot={{ r: 6, stroke: '#fff', strokeWidth: 2 }}
+              activeDot={{ r: 6, stroke: 'var(--rvq-surface)', strokeWidth: 2 }}
             />
           </AreaChart>
         </ResponsiveContainer>

@@ -11,7 +11,8 @@ import { cbomService, benchmarkService } from '../services/api';
 import PageFrame from '../components/PageFrame';
 import StatCard from '../components/dashboard/StatCard';
 import { GlassCard, EmptyState, DetailTabs, TabPanel } from '../components/ui';
-import designSystem from '../theme/designSystem';
+import { heroPrimaryCtaSx } from '../theme/designSystem';
+import { archifyChipTypographySx } from '../theme/nebulaSurfaces';
 import { tokens } from '../theme/tokens';
 import GitHubRepoScanPanel from '../components/GitHubRepoScanPanel';
 import ScanReportPanel, { ClientArchitectureView, PQCReadinessView } from '../components/scanner/ScanReportPanel';
@@ -67,14 +68,14 @@ const SCAN_TYPE_INFO: Record<string, string> = {
 
 type TargetClass = 'website' | 'host' | 'ip' | 'server' | 'pod' | 'hardware' | 'firmware';
 
-const TARGET_CLASSES: Array<{ id: TargetClass; label: string; placeholder: string; icon: React.ReactNode; community: boolean }> = [
-  { id: 'website', label: 'Website', placeholder: 'https://example.com', icon: <Language sx={{ fontSize: 16 }} />, community: true },
-  { id: 'host', label: 'Host', placeholder: 'api.internal.example', icon: <Dns sx={{ fontSize: 16 }} />, community: true },
-  { id: 'ip', label: 'IP', placeholder: '192.0.2.10', icon: <Dns sx={{ fontSize: 16 }} />, community: true },
-  { id: 'server', label: 'Server', placeholder: 'app-01.prod.local', icon: <Storage sx={{ fontSize: 16 }} />, community: true },
-  { id: 'pod', label: 'K8s pod', placeholder: 'pod://prod/api@example.com', icon: <Memory sx={{ fontSize: 16 }} />, community: true },
-  { id: 'hardware', label: 'Hardware', placeholder: 'qsic://research', icon: <Lock sx={{ fontSize: 16 }} />, community: true },
-  { id: 'firmware', label: 'Firmware', placeholder: 'firmware://cyclonedx', icon: <DeveloperBoard sx={{ fontSize: 16 }} />, community: true },
+const TARGET_CLASSES: Array<{ id: TargetClass; label: string; placeholder: string; icon: React.ReactNode; community: boolean; maturity: string }> = [
+  { id: 'website', label: 'Website', placeholder: 'https://example.com', icon: <Language sx={{ fontSize: 16 }} />, community: true, maturity: 'Beta implemented' },
+  { id: 'host', label: 'Host', placeholder: 'api.internal.example', icon: <Dns sx={{ fontSize: 16 }} />, community: true, maturity: 'Beta implemented' },
+  { id: 'ip', label: 'IP', placeholder: '192.0.2.10', icon: <Dns sx={{ fontSize: 16 }} />, community: true, maturity: 'Beta implemented' },
+  { id: 'server', label: 'Server', placeholder: 'app-01.prod.local', icon: <Storage sx={{ fontSize: 16 }} />, community: true, maturity: 'Beta implemented' },
+  { id: 'pod', label: 'K8s pod', placeholder: 'pod://prod/api@example.com', icon: <Memory sx={{ fontSize: 16 }} />, community: true, maturity: 'Integration pending' },
+  { id: 'hardware', label: 'Hardware', placeholder: 'qsic://research', icon: <Lock sx={{ fontSize: 16 }} />, community: true, maturity: 'Integration pending' },
+  { id: 'firmware', label: 'Firmware', placeholder: 'firmware://cyclonedx', icon: <DeveloperBoard sx={{ fontSize: 16 }} />, community: true, maturity: 'Integration pending' },
 ];
 
 const WEBSITE_PRESETS = ['https://example.com', 'https://www.wikipedia.org'];
@@ -308,9 +309,9 @@ const Scanner: React.FC = () => {
       badge={isScanning ? 'Scanning' : (isDemo ? 'Demo · limited' : 'Ready')}
     >
       {error && (
-        <Box sx={{ mb: 2.5, p: 1.5, borderRadius: `${designSystem.radius.md}px`, bgcolor: 'warning.main', color: 'warning.contrastText' }}>
-          <Typography variant="body2">{error}</Typography>
-        </Box>
+        <Alert severity="warning" sx={{ mb: 2.5 }} action={<Button color="inherit" size="small" onClick={refreshScanData}>Refresh status</Button>}>
+          {error} No successful result was recorded for this attempt.
+        </Alert>
       )}
 
       <Grid container spacing={1.25} sx={{ mb: 1.25 }}>
@@ -335,7 +336,10 @@ const Scanner: React.FC = () => {
         />
 
         <TabPanel value={tab} index={0}>
-          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Scan Configuration</Typography>
+          <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mb: 0.5 }}>Scan Configuration</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+            Beta implemented for local/host scanning; enterprise connectors remain integration pending.
+          </Typography>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
             {TARGET_CLASSES.map((c) => (
               <Chip
@@ -344,6 +348,7 @@ const Scanner: React.FC = () => {
                 label={c.label}
                 clickable
                 disabled={isScanning}
+                aria-pressed={targetClass === c.id}
                 color={targetClass === c.id ? 'primary' : 'default'}
                 variant={targetClass === c.id ? 'filled' : 'outlined'}
                 onClick={() => {
@@ -354,6 +359,9 @@ const Scanner: React.FC = () => {
               />
             ))}
           </Stack>
+          <Typography sx={{ ...archifyChipTypographySx, color: 'var(--rvq-text-muted)', mb: 2 }}>
+            {TARGET_CLASSES.find((c) => c.id === targetClass)?.maturity ?? 'Beta implemented'}
+          </Typography>
           {isDemo && (
             <Alert severity="info" sx={{ mb: 2 }}>
               Live demo is Community-limited: website, host/IP, server, declared pods, hardware catalog, and firmware declarations. Multi-cloud, SSO, and the DORA pack stay on Enterprise.
@@ -391,7 +399,7 @@ const Scanner: React.FC = () => {
               onClick={() => { setScanTarget('./'); setScanType('cbom'); setTargetClass('host'); }}
             />
           </Stack>
-          <ToggleButtonGroup exclusive value={scanType} onChange={(_, v) => v && setScanType(v)} size="small" sx={{ mb: 2, flexWrap: 'wrap' }}>
+          <ToggleButtonGroup exclusive aria-label="Scan depth" value={scanType} onChange={(_, v) => v && setScanType(v)} size="small" sx={{ mb: 2, flexWrap: 'wrap' }}>
             {(['website', 'host', 'ip', 'server', 'pod', 'hardware', 'quick', 'full'] as const).map((type) => (
               <ToggleButton key={type} value={type} disabled={isScanning || (!paid && type === 'full')} sx={{ textTransform: 'capitalize' }}>
                 {type}
@@ -424,7 +432,7 @@ const Scanner: React.FC = () => {
           )}
           <ScanReportPanel architecture={architecture} readiness={readiness} showIdle />
           {isScanning && (
-            <Box sx={{ mb: 2 }}>
+            <Box sx={{ mb: 2 }} role="status">
               <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.75 }}>
                 <Typography variant="body2">Scanning {scanTarget} — discovering cryptographic surfaces</Typography>
                 <Typography variant="body2" fontFamily={tokens.typography.mono} fontWeight={600}>
@@ -446,18 +454,7 @@ const Scanner: React.FC = () => {
               startIcon={<PlayArrow />}
               onClick={() => { void startScan(); }}
               disabled={isScanning}
-              sx={{
-                borderRadius: '10px',
-                bgcolor: '#ffffff !important',
-                color: '#0a0b0d !important',
-                fontWeight: 600,
-                textTransform: 'none',
-                minHeight: 40,
-                px: 2,
-                boxShadow: 'none',
-                '& .MuiButton-startIcon': { color: 'inherit' },
-                '&:hover': { bgcolor: '#7c3aed !important', color: '#ffffff !important' },
-              }}
+              sx={heroPrimaryCtaSx}
             >
               {isScanning ? 'Scanning…' : 'Start CBOM scan'}
             </Button>

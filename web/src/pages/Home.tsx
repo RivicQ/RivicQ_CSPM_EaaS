@@ -11,7 +11,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { cbomService, gitHubScanService } from '../services/api';
 import BrandLogo from '../components/BrandLogo';
-import TrademarkNotice from '../components/TrademarkNotice';
+import CompanyFooter from '../components/brand/CompanyFooter';
+import ThemeToggle from '../components/ThemeToggle';
+import { useThemeMode } from '../theme/ThemeContext';
 import HomeScanReport, { HomeScanReportData } from '../components/home/HomeScanReport';
 import PublicEngineNotice from '../components/brand/PublicEngineNotice';
 import { LoadingButton } from '../components/ui';
@@ -21,17 +23,23 @@ import NebulaBackdrop from '../components/brand/NebulaBackdrop';
 import ArchifySurface from '../components/brand/ArchifySurface';
 import ScanWorkflowStrip from '../components/home/ScanWorkflowStrip';
 import ArchifySystemMaps from '../components/brand/ArchifySystemMaps';
-import ThemeToggle from '../theme/ThemeToggle';
-import { useThemeMode } from '../theme/ThemeContext';
 import { PRISM } from '../theme/prism';
 import {
   NEBULA,
-  archifyAuraLayersSx,
+  archifyChipTypographySx,
   archifyEyebrowSx,
   archifyTitleSx,
+  nebulaChipSx,
   nebulaPageSx,
+  nebulaPlateSx,
 } from '../theme/nebulaSurfaces';
-import { PUBLIC_ENGINE_CHIP_DEMO, PUBLIC_ENGINE_CHIP_LIVE, PUBLIC_STATUS_NEXT_MOVE } from '../data/publicInfrastructure';
+import {
+  PUBLIC_ENGINE_CHIP_DEMO,
+  PUBLIC_ENGINE_CHIP_LIVE,
+  PUBLIC_ENGINE_DEMO_COPY,
+  PUBLIC_ENGINE_STATIC_COPY,
+  PUBLIC_STATUS_NEXT_MOVE,
+} from '../data/publicInfrastructure';
 
 type ScanStatus = 'idle' | 'scanning' | 'complete' | 'error';
 
@@ -97,12 +105,7 @@ const homeGridSx = {
   px: { xs: 2, md: 3 },
 } as const;
 
-const panelSx = {
-  bgcolor: NEBULA.panel,
-  border: PRISM.border.hairline,
-  borderColor: NEBULA.line,
-  borderRadius: PRISM.radii.md,
-} as const;
+const panelSx = nebulaPlateSx;
 
 const sectionTitleSx = {
   ...archifyEyebrowSx,
@@ -111,8 +114,8 @@ const sectionTitleSx = {
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
+  const { mode } = useThemeMode();
   const { isAuthenticated, backendReachable, demoLogin, isDemo } = useAuth();
-  const { mode, toggleMode } = useThemeMode();
   const [scanStatus, setScanStatus] = React.useState<ScanStatus>('idle');
   const [repoUrl, setRepoUrl] = React.useState('');
   const [progress, setProgress] = React.useState(0);
@@ -293,6 +296,8 @@ const Home: React.FC = () => {
       id: 'workflow',
       label: 'Workflow',
       items: [
+        { label: 'Watch workflow demo', action: () => navigate('/workflows') },
+        { label: 'Open interactive demo', action: () => navigate('/demo') },
         { label: 'One product path', action: () => scrollToId('workflow') },
         { label: 'Operator flow', action: () => scrollToId('platform') },
         { label: 'System maps', action: () => navigate('/maps') },
@@ -303,7 +308,8 @@ const Home: React.FC = () => {
       id: 'editions',
       label: 'Editions',
       items: [
-        { label: 'Community', action: () => navigate('/register') },
+         { label: 'Community', action: () => scrollToId('editions') },
+
         { label: 'Enterprise', action: () => navigate('/request-demo') },
         { label: 'Pricing', action: () => navigate('/pricing') },
         { label: 'Security cloud', action: () => openExternal('marketing/index.html#cloud') },
@@ -335,16 +341,18 @@ const Home: React.FC = () => {
   ];
 
   return (
-    <Box sx={{ ...nebulaPageSx, position: 'relative', overflowX: 'hidden' }}>
+    <Box sx={{ ...nebulaPageSx, bgcolor: NEBULA.ink, position: 'relative', overflowX: 'hidden' }}>
       <Box sx={{ height: 3, bgcolor: 'primary.main', position: 'sticky', top: 0, zIndex: 21 }} />
       <Box
         sx={{
           position: 'sticky',
           top: 3,
           zIndex: 20,
-          bgcolor: NEBULA.ink,
+          bgcolor: 'var(--rvq-canvas)',
+          backdropFilter: `blur(${PRISM.blur.glass})`,
+          WebkitBackdropFilter: `blur(${PRISM.blur.glass})`,
           borderBottom: PRISM.border.hairline,
-          borderColor: NEBULA.line,
+          borderColor: 'var(--rvq-border)',
         }}
       >
         <Container maxWidth="lg" sx={{ py: 1.25 }}>
@@ -370,7 +378,21 @@ const Home: React.FC = () => {
               ))}
             </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
-              <ThemeToggle mode={mode} onToggle={toggleMode} compact />
+              <ThemeToggle />
+              <Button
+                size="small"
+                onClick={() => navigate('/demo')}
+                sx={{ display: { xs: 'inline-flex', md: 'none' }, color: 'text.primary' }}
+              >
+                Demo
+              </Button>
+              <Button
+                size="small"
+                onClick={() => navigate('/workflows')}
+                sx={{ display: { xs: 'inline-flex', md: 'none' }, color: 'text.primary' }}
+              >
+                Workflows
+              </Button>
               <Button
                 variant="contained"
                 size="small"
@@ -414,28 +436,7 @@ const Home: React.FC = () => {
           borderColor: NEBULA.line,
         }}
       >
-        {mode === 'dark' ? (
-          <NebulaBackdrop />
-        ) : (
-          <Box
-            aria-hidden
-            sx={{
-              ...archifyAuraLayersSx.radial,
-              background: `radial-gradient(ellipse 55% 50% at 50% 20%, ${PRISM.brand.violet100}, transparent 70%)`,
-            }}
-          />
-        )}
-        <Box
-          aria-hidden
-          sx={{
-            ...archifyAuraLayersSx.radial,
-            opacity: mode === 'dark' ? 1 : 0.24,
-            background: `
-              radial-gradient(ellipse 50% 45% at 50% 0%, rgba(56,189,248,0.06), transparent 70%),
-              radial-gradient(ellipse 55% 48% at 50% 18%, ${PRISM.brand.violet500}44, transparent 68%)
-            `,
-          }}
-        />
+        <NebulaBackdrop />
         <Box sx={{ ...homeGridSx, position: 'relative', zIndex: 1, py: { xs: 8, md: 12 }, textAlign: 'center' }}>
           <Box sx={{ gridColumn: { xs: '1 / -1', md: '2 / span 10' } }}>
             <Typography
@@ -507,6 +508,11 @@ const Home: React.FC = () => {
               <Typography sx={{ color: NEBULA.muted, fontSize: '0.875rem', lineHeight: 1.6 }}>
                 {PUBLIC_STATUS_NEXT_MOVE}
               </Typography>
+              {!backendReachable && !isDemo && (
+                <Typography sx={{ color: NEBULA.muted, fontSize: '0.875rem', lineHeight: 1.6, mt: 1 }}>
+                  {PUBLIC_ENGINE_STATIC_COPY}
+                </Typography>
+              )}
             </Box>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="center" flexWrap="wrap" useFlexGap>
               <Button
@@ -522,10 +528,7 @@ const Home: React.FC = () => {
                 variant="outlined"
                 size="large"
                 endIcon={<VerifiedUser />}
-                onClick={async () => {
-                  await demoLogin('community');
-                  navigate('/scanner');
-                }}
+                onClick={() => navigate('/demo')}
                 sx={{
                   px: 3,
                   py: 1.2,
@@ -537,7 +540,25 @@ const Home: React.FC = () => {
                   '&:hover': { borderColor: NEBULA.accentSoft, bgcolor: NEBULA.raised },
                 }}
               >
-                Try the live demo
+                Launch interactive demo
+              </Button>
+              <Button
+                variant="outlined"
+                size="large"
+                endIcon={<AccountTree />}
+                onClick={() => navigate('/workflows')}
+                sx={{
+                  px: 3,
+                  py: 1.2,
+                  borderRadius: `${PRISM.radii.md}px`,
+                  color: NEBULA.text,
+                  borderColor: NEBULA.lineHi,
+                  bgcolor: NEBULA.panel,
+                  textTransform: 'none',
+                  '&:hover': { borderColor: NEBULA.accentSoft, bgcolor: NEBULA.raised },
+                }}
+              >
+                Watch workflow demo
               </Button>
               <Button
                 variant="text"
@@ -558,15 +579,14 @@ const Home: React.FC = () => {
             <MotionSection>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }} flexWrap="wrap" useFlexGap>
                 <Typography sx={{ fontFamily: tokens.typography.mono, fontSize: 12, color: NEBULA.muted }}>
-                  {isDemo || !backendReachable
-                    ? '$ rivicq · interactive demo · sample data · nothing is claimed as a live result'
-                    : '$ rivicq scan · public target only · quantum scores come from this scan, not a silent live estate'}
+                  $ rivicq · {backendReachable && !isDemo ? PUBLIC_ENGINE_CHIP_LIVE : PUBLIC_ENGINE_CHIP_DEMO}
                 </Typography>
                 <Chip
                   size="small"
                   label={backendReachable && !isDemo ? PUBLIC_ENGINE_CHIP_LIVE : PUBLIC_ENGINE_CHIP_DEMO}
                   color={backendReachable && !isDemo ? 'success' : 'info'}
                   variant={backendReachable && !isDemo ? 'outlined' : 'filled'}
+                  sx={archifyChipTypographySx}
                 />
               </Stack>
               {!backendReachable && !isDemo && <PublicEngineNotice variant="scan" compact />}
@@ -594,11 +614,9 @@ const Home: React.FC = () => {
                   {backendReachable ? 'Run scan' : 'Run demo scan'}
                 </LoadingButton>
               </Stack>
-              {!backendReachable && (
+              {isDemo && (
                 <Typography variant="caption" sx={{ display: 'block', mt: 1, color: NEBULA.muted, lineHeight: 1.5 }}>
-                  {isDemo
-                    ? 'Interactive demo — labelled sample findings in this browser. Not customer telemetry.'
-                    : 'No engine on this static build. Run demo scan starts the interactive demo with labelled sample data. Live scans need the API (docs/RENDER.md).'}
+                  {PUBLIC_ENGINE_DEMO_COPY}
                 </Typography>
               )}
             </MotionSection>
@@ -610,8 +628,8 @@ const Home: React.FC = () => {
                 status={scanStatus}
                 progress={progress}
                 report={report}
-                onOpenApp={() => navigate('/register')}
-                onRegister={() => navigate('/register')}
+                onOpenApp={() => navigate('/scanner')}
+                onRegister={() => navigate('/request-demo')}
               />
             </Box>
           )}
@@ -622,6 +640,14 @@ const Home: React.FC = () => {
           <Typography component="h2" sx={{ ...archifyTitleSx, fontSize: { xs: '1.6rem', md: '2rem' }, mb: 3 }}>
             One path from finding to evidence.
           </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} useFlexGap flexWrap="wrap">
+            <Button variant="contained" onClick={() => navigate('/workflows')} endIcon={<AccountTree />}>
+              Watch workflow demo
+            </Button>
+            <Button variant="outlined" onClick={() => navigate('/demo')} endIcon={<VerifiedUser />}>
+              Launch interactive demo
+            </Button>
+          </Stack>
           <ScanWorkflowStrip />
           <Box sx={{ mt: 4 }}>
             <ArchifySystemMaps />
@@ -663,7 +689,7 @@ const Home: React.FC = () => {
           </Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(12, minmax(0, 1fr))' }, gap: PRISM.spacing(2) }}>
             <Box sx={{ gridColumn: { xs: '1 / -1', md: 'span 6' }, ...panelSx, p: 3, height: '100%' }}>
-              <Chip size="small" icon={<Lock />} label="Apache-2.0" sx={{ mb: 1.5 }} />
+              <Chip size="small" icon={<Lock />} label="Apache-2.0" sx={{ ...nebulaChipSx, mb: 1.5 }} />
               <Typography variant="h5" sx={{ fontWeight: 650, mb: 1 }}>Community</Typography>
               <Typography variant="body2" sx={{ color: NEBULA.muted, mb: 2 }}>
                 The public engine and CLI. No cloud credentials are required to clone or scan a repository.
@@ -674,15 +700,15 @@ const Home: React.FC = () => {
                   <Typography variant="body2">{f}</Typography>
                 </Stack>
               ))}
-              <Button variant="outlined" sx={{ mt: 2, borderColor: NEBULA.lineHi, color: NEBULA.text }} onClick={() => navigate('/register')}>
-                Use Community
+              <Button variant="outlined" sx={{ mt: 2, borderColor: NEBULA.lineHi, color: NEBULA.text }} onClick={() => openExternal('docs/index.html')}>
+                Read the docs
               </Button>
             </Box>
             <Box sx={{ gridColumn: { xs: '1 / -1', md: 'span 6' }, ...panelSx, p: 3, height: '100%' }}>
-              <Chip size="small" icon={<WorkspacePremium />} label="Configured only" color="primary" sx={{ mb: 1.5 }} />
+              <Chip size="small" icon={<WorkspacePremium />} label="Configured only" color="primary" sx={{ ...nebulaChipSx, mb: 1.5 }} />
               <Typography variant="h5" sx={{ fontWeight: 650, mb: 1 }}>Enterprise</Typography>
               <Typography variant="body2" sx={{ color: NEBULA.muted, mb: 2 }}>
-                Licensed by RivicQ GmbH. Enterprise claims apply only with a valid licence, configured database, and connected identity provider.
+                Licensed by RivicQ GmbH i.G. Enterprise claims apply only with a valid licence, configured database, and connected identity provider.
               </Typography>
               {ENTERPRISE_FEATURES.map((f) => (
                 <Stack key={f} direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75 }}>
@@ -730,30 +756,14 @@ const Home: React.FC = () => {
           </Typography>
           <Stack direction="row" spacing={1} justifyContent="center" flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
             {STANDARDS.map((s) => (
-              <Chip key={s} icon={<VerifiedUser sx={{ fontSize: 14 }} />} label={s} variant="outlined" />
+                <Chip key={s} icon={<VerifiedUser sx={{ fontSize: 14 }} />} label={s} variant="outlined" sx={nebulaChipSx} />
+
             ))}
           </Stack>
         </Box>
 
-        <Box sx={{ gridColumn: '1 / -1', mt: 8, py: 3, borderTop: PRISM.border.hairline, borderColor: NEBULA.line }}>
-          <Stack spacing={1.25} alignItems="center">
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="center">
-              <BrandLogo compact dark={mode === 'dark'} />
-              <Typography variant="body2" sx={{ color: NEBULA.muted }}>© 2026 RivicQ GmbH · hello@rivicq.com</Typography>
-            </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="center">
-              <Button size="small" href="mailto:hello@rivicq.com">hello@</Button>
-              <Button size="small" onClick={() => navigate('/contact')}>Contact</Button>
-              <Button size="small" onClick={() => navigate('/dashboard')}>Console</Button>
-              <Button size="small" onClick={() => openExternal('docs/index.html')}>Docs</Button>
-              <Button size="small" onClick={() => openExternal('archify/site/reference.html')}>Reference</Button>
-              <Button size="small" onClick={() => openExternal('api/index.html')}>API</Button>
-              <Button size="small" href="https://github.com/RivicQ/RivicQ_CSPM_EaaS" target="_blank" rel="noopener noreferrer">Open Source</Button>
-              <Button size="small" onClick={() => navigate('/pricing')}>Pricing</Button>
-              <Button size="small" onClick={() => navigate('/request-demo')}>Request demo</Button>
-            </Stack>
-            <TrademarkNotice />
-          </Stack>
+        <Box sx={{ gridColumn: '1 / -1', p: 0 }}>
+          <CompanyFooter />
         </Box>
       </Box>
     </Box>

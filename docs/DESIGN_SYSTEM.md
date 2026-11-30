@@ -1,6 +1,6 @@
 # RivicQ design tokens
 
-Source of truth for chrome: [`web/src/theme/tokens.ts`](../web/src/theme/tokens.ts), [`web/src/theme/designSystem.ts`](../web/src/theme/designSystem.ts), [`web/src/theme/websiteChrome.ts`](../web/src/theme/websiteChrome.ts), [`docs/assets/horizon-docs.css`](assets/horizon-docs.css).
+Source of truth for chrome: [`web/src/theme/tokens.ts`](../web/src/theme/tokens.ts), [`web/src/theme/designSystem.ts`](../web/src/theme/designSystem.ts), [`web/src/theme/prism.ts`](../web/src/theme/prism.ts), [`web/src/theme/ThemeContext.tsx`](../web/src/theme/ThemeContext.tsx), [`web/src/theme/websiteChrome.ts`](../web/src/theme/websiteChrome.ts), [`docs/assets/horizon-docs.css`](assets/horizon-docs.css).
 
 Do not invent a second palette. Public site, console, docs, and RivicQ Graph use this system.
 
@@ -24,6 +24,8 @@ Do not invent a second palette. Public site, console, docs, and RivicQ Graph use
 | Success | `#22C55E` | Healthy / pass |
 
 Warning amber is **severity**, not brand. Demo and chrome chips use primary violet.
+
+Dark is the default theme and maps the table above directly. Light mode is user-switchable, persists in `rivicq.theme.mode`, and must read the same semantic `--rvq-*` variables rather than introducing a second palette. The shared `ThemeToggle` and `CompanyFooter` appear across public and authenticated chrome.
 
 ## Type, space, motion
 

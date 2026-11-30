@@ -1,10 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Button, Container, Divider, IconButton, Menu, MenuItem, MenuList, Stack, Typography } from '@mui/material';
+import { Box, Button, Container, Divider, IconButton, Menu, MenuItem, MenuList, Stack } from '@mui/material';
 import { KeyboardArrowDown, Menu as MenuIcon } from '@mui/icons-material';
 import BrandLogo from '../BrandLogo';
 import ArchifySurface from './ArchifySurface';
-import TrademarkNotice from '../TrademarkNotice';
+import CompanyFooter from './CompanyFooter';
+import ThemeToggle from '../ThemeToggle';
+import { useThemeMode } from '../../theme/ThemeContext';
 import { websiteCtaSx } from '../../theme/websiteChrome';
 
 type NavItem = {
@@ -34,15 +36,18 @@ const NAV: NavItem[] = [
     { label: 'Open Source', to: 'https://github.com/RivicQ/RivicQ_CSPM_EaaS' },
     { label: 'Cloud', to: 'marketing/index.html#cloud' },
     { label: 'Animation', to: 'animation.html' },
+    { label: 'Workflow animations', to: '/workflows' },
     { label: 'System maps', to: '/maps' },
     { label: 'Archify gallery', to: 'archify/site/index.html#diagrams' },
     { label: 'RivicQ Graph demo', to: 'fabric/' },
     { label: 'Contact', to: '/contact' },
+    { label: 'Beta signup', to: '/beta' },
   ] },
 ];
 
 const PublicShell: React.FC<{ children: React.ReactNode; nebula?: boolean }> = ({ children, nebula = true }) => {
   const navigate = useNavigate();
+  const { mode } = useThemeMode();
   const [menu, setMenu] = React.useState<{ id: string; el: HTMLElement } | null>(null);
   const [mobileMenu, setMobileMenu] = React.useState<HTMLElement | null>(null);
 
@@ -70,7 +75,7 @@ const PublicShell: React.FC<{ children: React.ReactNode; nebula?: boolean }> = (
           position: 'sticky',
           top: 3,
           zIndex: 20,
-          bgcolor: '#000000',
+          bgcolor: 'var(--rvq-canvas)',
           backdropFilter: 'none',
           borderBottom: '1px solid',
           borderColor: 'divider',
@@ -97,7 +102,7 @@ const PublicShell: React.FC<{ children: React.ReactNode; nebula?: boolean }> = (
                 '&:focus-visible': { outline: '2px solid #7c3aed', outlineOffset: 2 },
               }}
             >
-              <BrandLogo dark />
+              <BrandLogo dark={mode === 'dark'} />
             </Box>
             <Stack direction="row" spacing={0.25} sx={{ display: { xs: 'none', md: 'flex' } }}>
               {NAV.map((item) => (
@@ -116,6 +121,7 @@ const PublicShell: React.FC<{ children: React.ReactNode; nebula?: boolean }> = (
               ))}
             </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
+              <ThemeToggle />
               <IconButton
                 size="small"
                 aria-label="Open navigation menu"
@@ -174,28 +180,7 @@ const PublicShell: React.FC<{ children: React.ReactNode; nebula?: boolean }> = (
 
       <Box sx={{ position: 'relative', zIndex: 1 }}>{children}</Box>
 
-      <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1, py: 3, borderTop: '1px solid', borderColor: 'divider' }}>
-        <Stack spacing={1.25} alignItems="center">
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="center">
-            <BrandLogo compact dark />
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>© 2026 RivicQ GmbH · hello@rivicq.com</Typography>
-          </Stack>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="center">
-            <Button size="small" href="mailto:hello@rivicq.com">hello@</Button>
-            <Button size="small" href="mailto:sales@rivicq.com">sales@</Button>
-            <Button size="small" href="mailto:support@rivicq.com">support@</Button>
-            <Button size="small" href="mailto:security@rivicq.com">security@</Button>
-            <Button size="small" href="mailto:privacy@rivicq.com">privacy@</Button>
-            <Button size="small" onClick={() => navigate('/contact')}>Contact</Button>
-            <Button size="small" onClick={() => navigate('/dashboard')}>Console</Button>
-            <Button size="small" href="https://github.com/RivicQ/RivicQ_CSPM_EaaS" target="_blank" rel="noopener noreferrer">Open Source</Button>
-            <Button size="small" onClick={() => window.open(`${process.env.PUBLIC_URL || ''}/marketing/index.html#cloud`, '_blank', 'noopener,noreferrer')}>Cloud</Button>
-            <Button size="small" onClick={() => window.open(`${process.env.PUBLIC_URL || ''}/archify/site/reference.html`, '_blank', 'noopener,noreferrer')}>Reference</Button>
-            <Button size="small" onClick={() => window.open(`${process.env.PUBLIC_URL || ''}/animation.html`, '_blank', 'noopener,noreferrer')}>Animation</Button>
-          </Stack>
-          <TrademarkNotice />
-        </Stack>
-      </Container>
+      <CompanyFooter />
     </Box>
   );
 };

@@ -1,14 +1,18 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
-  Container,
   Divider,
+  FormControlLabel,
   Grid,
   IconButton,
   InputAdornment,
@@ -18,13 +22,12 @@ import {
   Tabs,
   TextField,
   Typography,
-  FormControlLabel,
-  Checkbox,
 } from '@mui/material';
 import {
   ArrowForward,
   AutoAwesome,
   CheckCircle,
+  ExpandMore,
   GitHub,
   Google,
   Key,
@@ -37,18 +40,13 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useDemoTrail } from '../context/DemoTrailContext';
 import { authService } from '../services/api';
-import { Edition } from '../config/editions';
-import BrandLogo from '../components/BrandLogo';
+import { API_UNAVAILABLE_MESSAGE, friendlyNetworkMessage } from '../services/network';
+import AuthChrome from '../components/brand/AuthChrome';
 import TrademarkNotice from '../components/TrademarkNotice';
+import PublicEngineNotice from '../components/brand/PublicEngineNotice';
 import { proBlueContainedButtonSx } from '../theme/designSystem';
-import NebulaBackdrop from '../components/brand/NebulaBackdrop';
-import ArchifySurface from '../components/brand/ArchifySurface';
-import { ARCHIFY_FONTS, NEBULA, archifyAuraLayersSx, nebulaCardSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
-import {
-  PUBLIC_ENGINE_AUTH_COPY,
-  PUBLIC_ENGINE_CHIP_DISCONNECTED,
-  PUBLIC_ENGINE_ENTERPRISE_AUTH_COPY,
-} from '../data/publicInfrastructure';
+import { ARCHIFY_FONTS, archifyEyebrowSx, nebulaCardSx, nebulaChipSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
+import { passwordPolicyError } from '../utils/passwordPolicy';
 
 interface AuthPageProps {
   defaultMode?: 'login' | 'register';
@@ -66,7 +64,8 @@ function passwordStrength(password: string): { score: number; label: string; col
     { label: 'Good', color: 'info' },
     { label: 'Strong', color: 'success' },
   ];
-  return { score, label: map[score]?.label ?? 'Weak', color: map[score]?.color ?? 'error' };
+  const bounded = Math.min(score, map.length - 1);
+  return { score: bounded, label: map[bounded].label, color: map[bounded].color };
 }
 
 const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
@@ -80,7 +79,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
     demoLogin,
     verifyMfa,
     edition,
-    setEdition,
     isAuthenticated,
     supabaseEnabled,
     backendReachable,
@@ -109,11 +107,20 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
     acceptTerms: false,
   });
   const [googleRedirectUri, setGoogleRedirectUri] = React.useState('');
+  const [oauthStatus, setOauthStatus] = React.useState<{ github: boolean | null; google: boolean | null }>({
+    github: null,
+    google: null,
+  });
 
   const strength = React.useMemo(() => passwordStrength(form.password), [form.password]);
+  const passwordPolicyMessage = React.useMemo(
+    () => (mode === 'register' ? passwordPolicyError(form.password, form.email, form.organisation) : null),
+    [form.email, form.organisation, form.password, mode],
+  );
   const displayName = [form.firstName, form.lastName].filter(Boolean).join(' ').trim() || form.name.trim();
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const canSubmit = emailValid && form.password.length >= 8 &&
+  const passwordValid = mode === 'login' ? form.password.length > 0 : passwordPolicyMessage === null;
+  const canSubmit = emailValid && passwordValid &&
     (mode === 'login' || (displayName !== '' && form.password === form.confirm && form.acceptTerms));
 
   const editionLabel = edition === 'enterprise' ? 'Enterprise' : edition === 'professional' ? 'Professional' : 'Community';
@@ -133,13 +140,17 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
 
   React.useEffect(() => {
     if (!backendReachable) return;
-    authService.googleStatus()
-      .then((resp) => {
-        if (resp.data?.google_oauth_enabled && resp.data?.redirect_uri) {
-          setGoogleRedirectUri(resp.data.redirect_uri);
+    void Promise.allSettled([authService.githubStatus(), authService.googleStatus()]).then(([github, google]) => {
+      if (github.status === 'fulfilled') {
+        setOauthStatus((prev) => ({ ...prev, github: Boolean(github.value.data?.github_oauth_enabled) }));
+      }
+      if (google.status === 'fulfilled') {
+        setOauthStatus((prev) => ({ ...prev, google: Boolean(google.value.data?.google_oauth_enabled) }));
+        if (google.value.data?.google_oauth_enabled && google.value.data?.redirect_uri) {
+          setGoogleRedirectUri(google.value.data.redirect_uri);
         }
-      })
-      .catch(() => {});
+      }
+    });
   }, [backendReachable]);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -148,13 +159,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
     setError('');
     setConfirmationSent(null);
 
-    // Static Pages: never surface a raw network failure for Enterprise/password login.
     if (!backendReachable && !supabaseEnabled) {
-      setError(
-        edition === 'enterprise' || edition === 'professional'
-          ? PUBLIC_ENGINE_ENTERPRISE_AUTH_COPY
-          : 'Password sign-in needs the RivicQ engine. On this Pages build, use Interactive Demo (labelled sample data) or request an Enterprise workspace via sales@rivicq.com.'
-      );
+      setError(API_UNAVAILABLE_MESSAGE);
       setLoading(false);
       return;
     }
@@ -186,16 +192,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
         navigate(from, { replace: true });
       }
     } catch (err: any) {
-      const networkish = /network|failed to fetch|err_network|timeout|econnrefused/i.test(
-        String(err?.message || err?.code || '')
-      );
-      setError(
-        !backendReachable && networkish
-          ? PUBLIC_ENGINE_AUTH_COPY
-          : err?.response?.data?.error ||
-            err?.message ||
-            (mode === 'register' ? 'Registration failed' : 'Authentication failed')
-      );
+      setError(friendlyNetworkMessage(err, mode === 'register' ? 'Registration failed' : 'Authentication failed'));
     } finally {
       setLoading(false);
     }
@@ -208,9 +205,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
     setError('');
     try {
       await verifyMfa(mfaStep.email, mfaCode.trim(), mfaStep.session, edition);
-      navigate('/dashboard', { replace: true });
+      const from = (location.state as any)?.from?.pathname || '/dashboard';
+      navigate(from, { replace: true });
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'MFA verification failed');
+      setError(friendlyNetworkMessage(err, 'MFA verification failed'));
     } finally {
       setLoading(false);
     }
@@ -224,7 +222,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
       if (withTrail) startTrail();
       else navigate('/dashboard', { replace: true });
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'Demo access unavailable');
+      setError(friendlyNetworkMessage(err, 'Demo access unavailable'));
     } finally {
       setLoading(false);
     }
@@ -232,6 +230,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
 
   const socialLogin = async (provider: 'github' | 'google') => {
     setError('');
+    if (oauthStatus[provider] === false) {
+      setError(`${provider === 'github' ? 'GitHub' : 'Google'} OAuth is not configured on this deployment.`);
+      return;
+    }
     try {
       const statusResp = await (provider === 'github' ? authService.githubStatus() : authService.googleStatus());
       if (!statusResp.data[`${provider}_oauth_enabled`]) {
@@ -241,7 +243,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
       const loginResp = await (provider === 'github' ? authService.githubLogin(edition) : authService.googleLogin(edition));
       window.location.href = loginResp.data.auth_url;
     } catch (err: any) {
-      setError(err?.response?.data?.message || `${provider === 'github' ? 'GitHub' : 'Google'} OAuth not available`);
+      setError(friendlyNetworkMessage(err, `${provider === 'github' ? 'GitHub' : 'Google'} OAuth not available`));
     }
   };
 
@@ -254,81 +256,37 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
       : 'browser authentication (no engine deployed)';
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: NEBULA.ink, color: NEBULA.text, py: { xs: 4, md: 8 }, position: 'relative', overflow: 'hidden' }}>
-      <NebulaBackdrop />
-      <Box aria-hidden sx={archifyAuraLayersSx.radial} />
-      <Box aria-hidden sx={archifyAuraLayersSx.grid} />
-      <Container maxWidth="sm" sx={{ position: 'relative', zIndex: 1 }}>
-        <Box sx={{ mb: 2 }}>
-          <ArchifySurface placement="rail" variant="public" />
-        </Box>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
-          <BrandLogo dark />
-          <Chip label={`${editionLabel} workspace`} variant="outlined" sx={{ fontWeight: 600, borderColor: 'rgba(255,255,255,0.22)', color: NEBULA.muted }} />
-        </Box>
-        <Typography sx={{ fontSize: 12, letterSpacing: '0.16em', textTransform: 'uppercase', color: NEBULA.faint }}>
+    <AuthChrome>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+        <Chip
+          label={`${editionLabel} workspace`}
+          variant="outlined"
+          sx={{ ...nebulaChipSx, color: 'var(--rvq-text-secondary)' }}
+        />
+      </Box>
+        <Typography sx={{ ...archifyEyebrowSx, fontSize: 12 }}>
           {mode === 'register' ? 'Create workspace' : 'Cryptographic security'}
         </Typography>
-        <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}>
+        <Typography
+          component="h1"
+          variant="h4"
+          sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}
+        >
           {mode === 'register' ? 'Stand up a workspace.' : 'Sign in to your workspace.'}
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-          {([
-            { id: 'community' as Edition, title: 'Community' },
-            { id: 'professional' as Edition, title: 'Professional' },
-            { id: 'enterprise' as Edition, title: 'Enterprise' },
-          ]).map((opt) => (
-            <Button key={opt.id} size="small" variant={edition === opt.id ? 'contained' : 'outlined'} onClick={() => setEdition(opt.id)}>
-              {opt.title}
-            </Button>
-          ))}
-        </Stack>
-
-        {!backendReachable && (
-          <Box
-            sx={{
-              ...nebulaPanelSx,
-              mb: 2.5, p: 2.25, borderRadius: 3,
-            }}
-          >
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
-              <Chip size="small" variant="outlined" label={PUBLIC_ENGINE_CHIP_DISCONNECTED} />
-              <Typography sx={{ fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.secondary' }}>
-                Expected on this build
-              </Typography>
-            </Stack>
-            <Typography sx={{ fontSize: '0.9375rem', lineHeight: 1.65, mb: 1 }}>
-              {edition === 'enterprise' || edition === 'professional'
-                ? PUBLIC_ENGINE_ENTERPRISE_AUTH_COPY
-                : PUBLIC_ENGINE_AUTH_COPY}
-            </Typography>
-            <Typography sx={{ fontSize: '0.9375rem', lineHeight: 1.65, mb: 1.75 }}>
-              Start with the <strong>interactive demo</strong> — full console path in this browser on clearly-labelled
-              sample data. Enterprise SSO and connectors stay on a licensed deployment.
-            </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexWrap="wrap" useFlexGap>
-              <Button variant="contained" startIcon={<AutoAwesome />} disabled={loading} onClick={() => handleDemo(true)}>
-                Enter the interactive demo
-              </Button>
-              <Button variant="outlined" disabled={loading} onClick={() => navigate('/request-demo')}>
-                Request Enterprise demo
-              </Button>
-              <Button
-                variant="outlined"
-                onClick={() => window.open(`${process.env.PUBLIC_URL || ''}/docs/RENDER.md`, '_blank', 'noopener,noreferrer')}
-              >
-                Deploy the engine
-              </Button>
-            </Stack>
-          </Box>
-        )}
+        <PublicEngineNotice variant="auth" compact />
 
         <Grid container spacing={0}>
           <Grid item xs={12}>
-            <Card sx={{ ...nebulaCardSx, height: '100%' }} elevation={0}>
+            <Card component="section" aria-labelledby="auth-card-title" sx={{ ...nebulaCardSx, height: '100%' }} elevation={0}>
               <CardContent sx={{ p: { xs: 3, md: 4 } }}>
                 <Stack spacing={2} sx={{ mb: 3 }}>
-                  <Typography variant="h5" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.02em' }}>
+                  <Typography
+                    component="h2"
+                    id="auth-card-title"
+                    variant="h5"
+                    sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.02em' }}
+                  >
                     {title}
                   </Typography>
                   <Box
@@ -336,14 +294,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                       p: 2,
                       borderRadius: 1,
                       border: 1,
-                      borderColor: 'rgba(124,58,237,0.35)',
-                      bgcolor: 'rgba(124,58,237,0.12)',
+                      borderColor: 'var(--rvq-border)',
+                      bgcolor: 'var(--rvq-surface-raised)',
                       backdropFilter: 'none',
                     }}
                   >
                     <Typography variant="subtitle1" fontWeight={600}>Want to explore first?</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                      Try the RivicQ Demo — no setup required. Sample data only; production authentication is unchanged.
+                      Try the RivicQ Demo — no setup required in this browser. Sample data only; real sign-in needs a configured engine.
                     </Typography>
                     <Button
                       variant="contained"
@@ -372,14 +330,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
 
                 {confirmationSent && (
                   <Alert severity="success" sx={{ mb: 2 }}>
-                    <strong>Check your inbox.</strong> A confirmation link was sent to {confirmationSent.email}. Verify your
-                    email, then sign in to continue.
+                    <strong>Confirmation required.</strong> The identity provider handles confirmation for{' '}
+                    {confirmationSent.email}; this page does not send email. Verify the address, then sign in to continue.
                   </Alert>
                 )}
 
                 {!confirmationSent && (
                   <>
-                    <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: 'action.hover', border: 1, borderColor: 'divider' }}>
+                    <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: 'var(--rvq-surface-raised)', border: 1, borderColor: 'var(--rvq-border)' }}>
                       <Typography variant="subtitle2" fontWeight={700}>
                         Current workspace
                       </Typography>
@@ -510,8 +468,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                 </InputAdornment>
                               ),
                             }}
-                            helperText={form.password && form.password.length < 8 ? 'Use at least 8 characters' : ' '}
-                            error={Boolean(form.password && form.password.length < 8)}
+                            helperText={
+                              form.password && passwordPolicyMessage
+                                ? passwordPolicyMessage
+                                : mode === 'register' && form.password
+                                  ? 'Meets the workspace password policy'
+                                  : ' '
+                            }
+                            error={Boolean(form.password && passwordPolicyMessage)}
                             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                             fullWidth
                             required
@@ -559,29 +523,39 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                           />
                         )}
                         {mode === 'register' && (
-                          <Grid container spacing={1.5}>
-                            <Grid item xs={12} sm={6}>
-                              <TextField fullWidth size="small" label="Organisation" value={form.organisation} onChange={(e) => setForm((p) => ({ ...p, organisation: e.target.value }))} />
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                              <TextField fullWidth size="small" label="Job title" value={form.jobTitle} onChange={(e) => setForm((p) => ({ ...p, jobTitle: e.target.value }))} />
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                              <TextField fullWidth size="small" label="Country" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                              <TextField fullWidth size="small" label="Industry" value={form.industry} onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))} />
-                            </Grid>
-                            <Grid item xs={12}>
-                              <TextField fullWidth size="small" label="Organisation size" placeholder="e.g. 50–200" value={form.orgSize} onChange={(e) => setForm((p) => ({ ...p, orgSize: e.target.value }))} />
-                            </Grid>
-                            <Grid item xs={12}>
-                              <FormControlLabel
-                                control={<Checkbox checked={form.acceptTerms} onChange={(e) => setForm((p) => ({ ...p, acceptTerms: e.target.checked }))} />}
-                                label="I agree to the terms of service and privacy policy"
-                              />
-                            </Grid>
-                          </Grid>
+                          <>
+                            <FormControlLabel
+                              control={<Checkbox checked={form.acceptTerms} onChange={(e) => setForm((p) => ({ ...p, acceptTerms: e.target.checked }))} />}
+                              label="I agree to the terms of service and privacy policy"
+                            />
+                            <Accordion disableGutters elevation={0} sx={{ ...nebulaPanelSx, bgcolor: 'transparent', '&:before': { display: 'none' } }}>
+                              <AccordionSummary expandIcon={<ExpandMore />}>
+                                <Typography variant="body2">Optional workspace details</Typography>
+                              </AccordionSummary>
+                              <AccordionDetails sx={{ pt: 0 }}>
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                                  Skip this now. These details are sent only if you choose to add them.
+                                </Typography>
+                                <Grid container spacing={1.5}>
+                                  <Grid item xs={12} sm={6}>
+                                    <TextField fullWidth size="small" label="Organisation" value={form.organisation} onChange={(e) => setForm((p) => ({ ...p, organisation: e.target.value }))} />
+                                  </Grid>
+                                  <Grid item xs={12} sm={6}>
+                                    <TextField fullWidth size="small" label="Job title" value={form.jobTitle} onChange={(e) => setForm((p) => ({ ...p, jobTitle: e.target.value }))} />
+                                  </Grid>
+                                  <Grid item xs={12} sm={6}>
+                                    <TextField fullWidth size="small" label="Country" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
+                                  </Grid>
+                                  <Grid item xs={12} sm={6}>
+                                    <TextField fullWidth size="small" label="Industry" value={form.industry} onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))} />
+                                  </Grid>
+                                  <Grid item xs={12}>
+                                    <TextField fullWidth size="small" label="Organisation size" placeholder="e.g. 50–200" value={form.orgSize} onChange={(e) => setForm((p) => ({ ...p, orgSize: e.target.value }))} />
+                                  </Grid>
+                                </Grid>
+                              </AccordionDetails>
+                            </Accordion>
+                          </>
                         )}
 
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
@@ -645,6 +619,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                 variant="outlined"
                                 startIcon={<GitHub />}
                                 onClick={() => socialLogin('github')}
+                                disabled={oauthStatus.github === false}
+                                aria-describedby={oauthStatus.github === false ? 'oauth-unavailable' : undefined}
                                 sx={{ py: 1.1, flex: 1, minWidth: 140 }}
                               >
                                 GitHub
@@ -653,6 +629,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                 variant="outlined"
                                 startIcon={<Google />}
                                 onClick={() => socialLogin('google')}
+                                disabled={oauthStatus.google === false}
+                                aria-describedby={oauthStatus.google === false ? 'oauth-unavailable' : undefined}
                                 sx={{ py: 1.1, flex: 1, minWidth: 140 }}
                               >
                                 Google
@@ -680,7 +658,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                     navigate('/dashboard', { replace: true });
                                   }
                                 } catch (err: any) {
-                                  setError(err?.message || 'Supabase authentication failed');
+                                  setError(friendlyNetworkMessage(err, 'Supabase authentication failed'));
                                 } finally {
                                   setLoading(false);
                                 }
@@ -691,6 +669,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                             </Button>
                           )}
                         </Stack>
+                        {(oauthStatus.github === false || oauthStatus.google === false) && (
+                          <Typography id="oauth-unavailable" variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center' }}>
+                            {backendReachable
+                              ? 'OAuth is not configured for these providers. Use another configured sign-in method or contact your administrator.'
+                              : 'OAuth is unavailable on this static build. Use the labelled interactive demo or request an Enterprise workspace demo.'}
+                          </Typography>
+                        )}
 
                         <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
                           By continuing you agree to the{' '}
@@ -709,8 +694,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
             </Card>
           </Grid>
         </Grid>
-      </Container>
-    </Box>
+    </AuthChrome>
   );
 };
 

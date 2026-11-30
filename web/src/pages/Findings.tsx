@@ -15,6 +15,7 @@ import {
   deleteView, loadSavedViews, parseFindingsPayload, saveView, type OpsFinding, type SavedView,
 } from '../ops/findings';
 import ProvenanceChip from '../components/dashboard/ProvenanceChip';
+import { archifyChipTypographySx } from '../theme/nebulaSurfaces';
 import { tokens } from '../theme/tokens';
 
 const SEV_ORDER: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
@@ -110,6 +111,13 @@ const Findings: React.FC = () => {
         </Alert>
       )}
 
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+        <Chip label="Beta implemented" size="small" variant="outlined" sx={archifyChipTypographySx} />
+        <Typography variant="caption" color="text.secondary">
+          Scanner evidence only. Workflow state is not persisted on Community.
+        </Typography>
+      </Stack>
+
       <Stack direction="row" spacing={1} sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
         {(['all', 'critical', 'high', 'medium', 'low'] as const).map((s) => (
           <Chip
@@ -159,6 +167,9 @@ const Findings: React.FC = () => {
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, gap: 2 }}>
           <GlassCard hover={false}>
             <Table size="small" aria-label="Findings table">
+              <caption style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+                Findings from completed scans. Use Enter or Space on a row to inspect it.
+              </caption>
               <TableHead>
                 <TableRow>
                   <TableCell padding="checkbox" />
@@ -174,8 +185,11 @@ const Findings: React.FC = () => {
                     key={f.id}
                     hover
                     selected={open?.id === f.id}
+                    aria-selected={open?.id === f.id}
+                    tabIndex={0}
                     onClick={() => setFilter('id', f.id)}
-                    sx={{ cursor: 'pointer' }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFilter('id', f.id); } }}
+                    sx={{ cursor: 'pointer', '&:focus-visible': { outline: '2px solid var(--rvq-accent)', outlineOffset: -2 } }}
                   >
                     <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
@@ -195,7 +209,7 @@ const Findings: React.FC = () => {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" fontWeight={700}>{f.title}</Typography>
-                      <Typography variant="caption" color="text.secondary">{f.id}</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontFamily: tokens.typography.mono }}>{f.id}</Typography>
                     </TableCell>
                     <TableCell>{f.asset || '—'}</TableCell>
                     <TableCell sx={{ fontFamily: tokens.typography.mono, fontSize: 12 }}>{f.algorithm || '—'}</TableCell>
@@ -214,27 +228,27 @@ const Findings: React.FC = () => {
           </GlassCard>
 
           <GlassCard hover={false}>
-            {!open && <Typography color="text.secondary">Select a finding.</Typography>}
+            {!open && <Typography color="text.secondary">Select a finding to inspect its evidence.</Typography>}
             {open && (
               <Stack spacing={1.5}>
-                <Typography variant="overline" color="primary" fontWeight={800}>{open.id}</Typography>
-                <Typography variant="h6" fontWeight={800}>{open.title}</Typography>
+                <Typography component="h2" variant="overline" color="primary" fontWeight={700} sx={{ fontFamily: tokens.typography.mono }}>{open.id}</Typography>
+                <Typography component="h3" variant="h6" fontWeight={700}>{open.title}</Typography>
                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                   <Chip size="small" label={open.severity.toUpperCase()} color={open.severity === 'critical' || open.severity === 'high' ? 'error' : 'default'} />
                   {open.quantumSafe ? <Chip size="small" label="PQC classified" /> : <Chip size="small" label="Classical crypto" />}
                 </Stack>
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={800}>Why this matters</Typography>
+                  <Typography component="h3" variant="subtitle2" fontWeight={700}>Why this matters</Typography>
                   <Typography variant="body2" color="text.secondary">{open.description || 'Scanner classified this cryptographic surface. RSA-2048 is classified, not automatically vulnerable.'}</Typography>
                 </Box>
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={800}>Evidence</Typography>
+                  <Typography component="h3" variant="subtitle2" fontWeight={700}>Evidence</Typography>
                   <Typography variant="body2" sx={{ fontFamily: tokens.typography.mono, whiteSpace: 'pre-wrap', fontSize: 12 }}>
                     {open.evidence || 'No evidence payload on this finding.'}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={800}>Impact</Typography>
+                  <Typography component="h3" variant="subtitle2" fontWeight={700}>Impact</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {open.asset ? `Affected asset: ${open.asset}` : 'Asset label not provided by this scanner result.'}
                     {open.host ? ` · ${open.host}${open.port ? `:${open.port}` : ''}` : ''}
@@ -242,11 +256,11 @@ const Findings: React.FC = () => {
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={800}>Recommended remediation</Typography>
+                  <Typography component="h3" variant="subtitle2" fontWeight={700}>Recommended remediation</Typography>
                   <Typography variant="body2">{open.remediation || 'No engine recommendation on this finding. Open PQC planning for classified algorithms (plan only).'}</Typography>
                 </Box>
                 {open.bsiRef && (
-                  <Typography variant="caption" color="text.secondary">Reference: {open.bsiRef}</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: tokens.typography.mono }}>Reference: {open.bsiRef}</Typography>
                 )}
                 <Stack direction="row" spacing={1}>
                   <Button size="small" variant="outlined" onClick={() => navigate('/migration')}>PQC plan</Button>

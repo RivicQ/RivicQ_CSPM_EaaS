@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Grid, LinearProgress, Typography, useTheme } from '@mui/material';
+import { Box, Grid, LinearProgress, Typography } from '@mui/material';
 import { Psychology } from '@mui/icons-material';
 import dashboardDesign from '../../theme/dashboardDesign';
 import { metricValueSx } from '../../theme/designSystem';
@@ -12,7 +12,6 @@ type PQCReadinessPanelProps = {
 };
 
 const PQCReadinessPanel: React.FC<PQCReadinessPanelProps> = ({ quantumSafe, vulnerable, inMigration }) => {
-  const theme = useTheme();
   const total = quantumSafe + vulnerable + inMigration || 1;
   const safePct = Math.round((quantumSafe / total) * 100);
   const migratePct = Math.round((inMigration / total) * 100);
@@ -48,7 +47,7 @@ const PQCReadinessPanel: React.FC<PQCReadinessPanelProps> = ({ quantumSafe, vuln
         </Box>
       </Box>
 
-      <Box sx={{ display: 'flex', height: 10, borderRadius: 99, overflow: 'hidden', mb: 2.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(148,163,184,0.1)' : 'rgba(100,116,139,0.08)' }}>
+      <Box sx={{ display: 'flex', height: 10, borderRadius: 99, overflow: 'hidden', mb: 2.5, bgcolor: 'var(--rvq-surface-overlay)' }}>
         {segments.map((s) => (
           <Box key={s.label} sx={{ width: `${s.pct}%`, bgcolor: s.color, transition: 'width 0.6s ease' }} />
         ))}
@@ -57,7 +56,7 @@ const PQCReadinessPanel: React.FC<PQCReadinessPanelProps> = ({ quantumSafe, vuln
       <Grid container spacing={1.5}>
         {segments.map((s) => (
           <Grid item xs={12} sm={4} key={s.label}>
-            <Box sx={{ p: 1.5, borderRadius: `${dashboardDesign.radius.sm}px`, border: 1, borderColor: 'divider', bgcolor: `${s.color}08` }}>
+            <Box sx={{ ...dashboardDesign.panel, p: 1.5 }}>
               <Typography sx={{ fontSize: '0.625rem', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 {s.label}
               </Typography>
