@@ -142,10 +142,21 @@ const ClientOnboarding: React.FC = () => {
             <Box sx={{ ...nebulaCardSx, p: { xs: 1.75, sm: 2.25 }, minWidth: 0 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
                 <Box>
-                  <Typography sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, color: NEBULA.text }}>
+                  <Typography
+                    component="h2"
+                    sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, color: NEBULA.text }}
+                  >
                     Five-step checklist
                   </Typography>
-                  <Typography sx={{ color: NEBULA.muted, fontSize: '0.75rem' }}>
+                  <Typography
+                    component="p"
+                    role="progressbar"
+                    aria-label="Checklist progress"
+                    aria-valuenow={completed}
+                    aria-valuemin={0}
+                    aria-valuemax={STEPS.length}
+                    sx={{ color: NEBULA.muted, fontSize: '0.75rem' }}
+                  >
                     {completed} of {STEPS.length} complete (local only)
                   </Typography>
                 </Box>
@@ -153,7 +164,7 @@ const ClientOnboarding: React.FC = () => {
                   Reset checklist
                 </Button>
               </Stack>
-              <Box sx={{ ...nebulaPanelSx, p: 1.5, mt: 1.75, bgcolor: 'background.default' }}>
+              <Box role="note" sx={{ ...nebulaPanelSx, p: 1.5, mt: 1.75, bgcolor: 'var(--rvq-canvas)' }}>
                 <Typography sx={{ color: NEBULA.muted, fontSize: '0.8125rem' }}>
                   Progress is local only: it is saved in this browser through localStorage, is not a backend-customer
                   record, does not change account status, and is not visible to sales.
@@ -213,7 +224,10 @@ const ClientOnboarding: React.FC = () => {
           </Grid>
           <Grid item xs={12} lg={4}>
             <Box sx={{ ...nebulaCardSx, p: { xs: 1.75, sm: 2.25 }, minWidth: 0 }}>
-              <Typography sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, color: NEBULA.text }}>
+              <Typography
+                component="h2"
+                sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, color: NEBULA.text }}
+              >
                 Maturity at a glance
               </Typography>
               <Typography sx={{ color: NEBULA.muted, fontSize: '0.75rem', mb: 1.75 }}>

@@ -12,6 +12,7 @@ import {
   List,
   ListItem,
   ListItemText,
+  Stack,
 } from '@mui/material';
 import { ArrowBack, Shield, Warning } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
@@ -35,8 +36,9 @@ const AssetDetails: React.FC = () => {
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
+      <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" minHeight={400} gap={2} role="status">
         <CircularProgress size={36} thickness={3} />
+        <Typography variant="body2" color="text.secondary">Loading asset record…</Typography>
       </Box>
     );
   }
@@ -54,9 +56,12 @@ const AssetDetails: React.FC = () => {
         }
       >
         <GlassCard hover={false} glow={tokens.colors.rivicq[500]}>
-          <Typography variant="body2" color="text.secondary">
-            Asset not found or backend not connected. Connect the backend to view live asset details.
-          </Typography>
+          <Stack spacing={1.5}>
+            <Typography variant="body2" color="text.secondary">
+              Asset not found or backend not connected. No sample asset was substituted for this record.
+            </Typography>
+            <Button size="small" variant="outlined" onClick={() => navigate('/assets')}>Back to inventory</Button>
+          </Stack>
         </GlassCard>
       </PageFrame>
     );
@@ -64,7 +69,7 @@ const AssetDetails: React.FC = () => {
 
   const riskLevel = asset.risk_level || asset.riskLevel || 'UNKNOWN';
   const quantumSafe = Boolean(asset.quantum_safe ?? asset.quantumSafe);
-  const algorithm = asset.algorithm || asset.crypto_algorithm || 'N/A';
+  const algorithm = asset.algorithm || asset.crypto_algorithm || 'Not provided';
   const keySize = asset.key_size || asset.keySize;
   const complianceScore = asset.compliance_score ?? asset.complianceScore;
 
@@ -82,7 +87,7 @@ const AssetDetails: React.FC = () => {
     <PageFrame
       eyebrow="Inventory"
       title={asset.name}
-      subtitle={`${algorithm} · ${keySize}${typeof keySize === 'number' ? ' bits' : ''}`}
+      subtitle={`${algorithm} · ${typeof keySize === 'number' || typeof keySize === 'string' ? `${keySize}${typeof keySize === 'number' ? ' bits' : ''}` : 'key size not provided'}`}
       badge={riskLevel}
       secondaryAction={
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/assets')} variant="outlined">
@@ -91,6 +96,7 @@ const AssetDetails: React.FC = () => {
       }
     >
       <Box display="flex" gap={1} flexWrap="wrap" sx={{ mb: 0.5 }}>
+        <Chip label="Inventory · Beta implemented" size="small" variant="outlined" sx={{ fontFamily: tokens.typography.mono }} />
         <Chip label={riskLevel} color={getRiskColor()} sx={{ fontWeight: 600 }} />
         <Chip
           label={quantumSafe ? 'Quantum Safe' : 'Quantum Vulnerable'}
@@ -103,22 +109,22 @@ const AssetDetails: React.FC = () => {
       <Grid container spacing={2.5}>
         <Grid item xs={12} md={6}>
           <GlassCard hover={false} glow={tokens.colors.rivicq[500]} delay={0}>
-            <Typography variant="h6" fontWeight={700} gutterBottom>
+            <Typography variant="h6" component="h2" fontWeight={700} gutterBottom>
               Crypto Details
             </Typography>
             <Divider sx={{ mb: 2 }} />
             <List dense disablePadding>
               <ListItem disableGutters>
-                <ListItemText primary="Algorithm" secondary={algorithm} primaryTypographyProps={{ fontWeight: 600 }} />
+                <ListItemText primary="Algorithm" secondary={algorithm} primaryTypographyProps={{ fontWeight: 600 }} secondaryTypographyProps={{ fontFamily: tokens.typography.mono }} />
               </ListItem>
               <ListItem disableGutters>
-                <ListItemText primary="Key Size" secondary={`${keySize}${typeof keySize === 'number' ? ' bits' : ''}`} primaryTypographyProps={{ fontWeight: 600 }} />
+                <ListItemText primary="Key Size" secondary={typeof keySize === 'number' || typeof keySize === 'string' ? `${keySize}${typeof keySize === 'number' ? ' bits' : ''}` : 'Not provided'} primaryTypographyProps={{ fontWeight: 600 }} secondaryTypographyProps={{ fontFamily: tokens.typography.mono }} />
               </ListItem>
               <ListItem disableGutters>
-                <ListItemText primary="Cloud Provider" secondary={asset.cloud_provider || asset.cloudProvider || 'N/A'} primaryTypographyProps={{ fontWeight: 600 }} />
+                <ListItemText primary="Cloud Provider" secondary={asset.cloud_provider || asset.cloudProvider || 'Not provided'} primaryTypographyProps={{ fontWeight: 600 }} />
               </ListItem>
               <ListItem disableGutters>
-                <ListItemText primary="Category" secondary={asset.category || 'N/A'} primaryTypographyProps={{ fontWeight: 600 }} />
+                <ListItemText primary="Category" secondary={asset.category || 'Not provided'} primaryTypographyProps={{ fontWeight: 600 }} />
               </ListItem>
             </List>
           </GlassCard>

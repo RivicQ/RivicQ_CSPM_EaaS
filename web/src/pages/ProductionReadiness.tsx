@@ -113,6 +113,7 @@ const SectionCard: React.FC<{ title: string; caption?: string; children: React.R
       />
       <Box sx={{ minWidth: 0 }}>
         <Typography
+          component="h2"
           sx={{
             fontFamily: ARCHIFY_FONTS.title,
             fontWeight: 600,

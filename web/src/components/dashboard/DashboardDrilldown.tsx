@@ -6,6 +6,7 @@ import { CVE_BY_ID } from '../../data/enterprise/cves';
 import type { DashboardViewModel, DrilldownKind, FrameworkResult, SimulatedFinding } from '../../data/enterprise/types';
 import ProvenanceChip from './ProvenanceChip';
 import dashboardDesign from '../../theme/dashboardDesign';
+import { tokens } from '../../theme/tokens';
 
 export type DrilldownState = {
   kind: DrilldownKind;
@@ -47,7 +48,7 @@ const DashboardDrilldown: React.FC<DashboardDrilldownProps> = ({ open, onClose, 
     <Drawer anchor="right" open={open} onClose={onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 420 } } }}>
       <Box sx={{ p: 2.5 }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
-          <Typography sx={{ fontWeight: 800, fontSize: '1rem' }}>{state.title}</Typography>
+          <Typography component="h2" sx={{ fontWeight: 700, fontSize: '1rem' }}>{state.title}</Typography>
           <ProvenanceChip kind={model.dataMode} />
         </Stack>
         {state.subtitle && (
@@ -75,7 +76,7 @@ const DashboardDrilldown: React.FC<DashboardDrilldownProps> = ({ open, onClose, 
               <ProvenanceChip kind="intel" label="REAL CVE" />
               {cve.kev && <ProvenanceChip kind="intel" label="CISA KEV" />}
             </Stack>
-            <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700 }}>{cve.id}</Typography>
+            <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, fontFamily: tokens.typography.mono }}>{cve.id}</Typography>
             <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 1 }}>{cve.affectedProduct}</Typography>
             <Typography sx={{ fontSize: '0.75rem' }}>CVSS {cve.cvss} ({cve.severity}) · EPSS {cve.epss ? `${(cve.epss.score * 100).toFixed(2)}%` : 'n/a'}</Typography>
             <Typography sx={{ fontSize: '0.75rem', mt: 1 }}>{cve.description}</Typography>
@@ -117,16 +118,22 @@ const DashboardDrilldown: React.FC<DashboardDrilldownProps> = ({ open, onClose, 
             <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 1 }}>
               Showing {findings.length} representative records from the {model.dataMode === 'demo' ? 'simulated' : 'live'} estate.
             </Typography>
-            <List dense>
-              {findings.slice(0, 40).map((f) => (
-                <ListItemButton key={f.id} onClick={() => onSelectFinding?.(f)}>
-                  <ListItemText
-                    primary={f.title}
-                    secondary={`${f.severity} · ${f.assetName} · ${f.provider.toUpperCase()} · ${f.region}${f.cveId ? ` · ${f.cveId}` : ''}`}
-                  />
-                </ListItemButton>
-              ))}
-            </List>
+            {findings.length === 0 ? (
+              <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', py: 1 }}>
+                No findings match this selection in the current data.
+              </Typography>
+            ) : (
+              <List dense>
+                {findings.slice(0, 40).map((f) => (
+                  <ListItemButton key={f.id} onClick={() => onSelectFinding?.(f)}>
+                    <ListItemText
+                      primary={f.title}
+                      secondary={`${f.severity} · ${f.assetName} · ${f.provider.toUpperCase()} · ${f.region}${f.cveId ? ` · ${f.cveId}` : ''}`}
+                    />
+                  </ListItemButton>
+                ))}
+              </List>
+            )}
           </>
         )}
 

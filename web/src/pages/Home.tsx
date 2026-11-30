@@ -11,7 +11,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { cbomService, gitHubScanService } from '../services/api';
 import BrandLogo from '../components/BrandLogo';
-import TrademarkNotice from '../components/TrademarkNotice';
+import CompanyFooter from '../components/brand/CompanyFooter';
+import ThemeToggle from '../components/ThemeToggle';
+import { useThemeMode } from '../theme/ThemeContext';
 import HomeScanReport, { HomeScanReportData } from '../components/home/HomeScanReport';
 import PublicEngineNotice from '../components/brand/PublicEngineNotice';
 import { LoadingButton } from '../components/ui';
@@ -112,6 +114,7 @@ const sectionTitleSx = {
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
+  const { mode } = useThemeMode();
   const { isAuthenticated, backendReachable, demoLogin, isDemo } = useAuth();
   const [scanStatus, setScanStatus] = React.useState<ScanStatus>('idle');
   const [repoUrl, setRepoUrl] = React.useState('');
@@ -293,6 +296,8 @@ const Home: React.FC = () => {
       id: 'workflow',
       label: 'Workflow',
       items: [
+        { label: 'Watch workflow demo', action: () => navigate('/workflows') },
+        { label: 'Open interactive demo', action: () => navigate('/demo') },
         { label: 'One product path', action: () => scrollToId('workflow') },
         { label: 'Operator flow', action: () => scrollToId('platform') },
         { label: 'System maps', action: () => navigate('/maps') },
@@ -343,7 +348,7 @@ const Home: React.FC = () => {
           position: 'sticky',
           top: 3,
           zIndex: 20,
-          bgcolor: 'rgba(0,0,0,0.82)',
+          bgcolor: 'var(--rvq-canvas)',
           backdropFilter: `blur(${PRISM.blur.glass})`,
           WebkitBackdropFilter: `blur(${PRISM.blur.glass})`,
           borderBottom: PRISM.border.hairline,
@@ -355,7 +360,7 @@ const Home: React.FC = () => {
             <ArchifySurface placement="rail" variant="public" />
           </Box>
           <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap>
-            <BrandLogo dark />
+            <BrandLogo dark={mode === 'dark'} />
             <Stack direction="row" spacing={0.25} flexWrap="wrap" useFlexGap sx={{ display: { xs: 'none', md: 'flex' } }}>
               {NAV.map((item) => (
                 <Button
@@ -373,6 +378,21 @@ const Home: React.FC = () => {
               ))}
             </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
+              <ThemeToggle />
+              <Button
+                size="small"
+                onClick={() => navigate('/demo')}
+                sx={{ display: { xs: 'inline-flex', md: 'none' }, color: 'text.primary' }}
+              >
+                Demo
+              </Button>
+              <Button
+                size="small"
+                onClick={() => navigate('/workflows')}
+                sx={{ display: { xs: 'inline-flex', md: 'none' }, color: 'text.primary' }}
+              >
+                Workflows
+              </Button>
               <Button
                 variant="contained"
                 size="small"
@@ -508,10 +528,7 @@ const Home: React.FC = () => {
                 variant="outlined"
                 size="large"
                 endIcon={<VerifiedUser />}
-                onClick={async () => {
-                  await demoLogin('community');
-                  navigate('/scanner');
-                }}
+                onClick={() => navigate('/demo')}
                 sx={{
                   px: 3,
                   py: 1.2,
@@ -523,7 +540,25 @@ const Home: React.FC = () => {
                   '&:hover': { borderColor: NEBULA.accentSoft, bgcolor: NEBULA.raised },
                 }}
               >
-                Try the labelled demo
+                Launch interactive demo
+              </Button>
+              <Button
+                variant="outlined"
+                size="large"
+                endIcon={<AccountTree />}
+                onClick={() => navigate('/workflows')}
+                sx={{
+                  px: 3,
+                  py: 1.2,
+                  borderRadius: `${PRISM.radii.md}px`,
+                  color: NEBULA.text,
+                  borderColor: NEBULA.lineHi,
+                  bgcolor: NEBULA.panel,
+                  textTransform: 'none',
+                  '&:hover': { borderColor: NEBULA.accentSoft, bgcolor: NEBULA.raised },
+                }}
+              >
+                Watch workflow demo
               </Button>
               <Button
                 variant="text"
@@ -605,6 +640,14 @@ const Home: React.FC = () => {
           <Typography component="h2" sx={{ ...archifyTitleSx, fontSize: { xs: '1.6rem', md: '2rem' }, mb: 3 }}>
             One path from finding to evidence.
           </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }} useFlexGap flexWrap="wrap">
+            <Button variant="contained" onClick={() => navigate('/workflows')} endIcon={<AccountTree />}>
+              Watch workflow demo
+            </Button>
+            <Button variant="outlined" onClick={() => navigate('/demo')} endIcon={<VerifiedUser />}>
+              Launch interactive demo
+            </Button>
+          </Stack>
           <ScanWorkflowStrip />
           <Box sx={{ mt: 4 }}>
             <ArchifySystemMaps />
@@ -665,7 +708,7 @@ const Home: React.FC = () => {
               <Chip size="small" icon={<WorkspacePremium />} label="Configured only" color="primary" sx={{ ...nebulaChipSx, mb: 1.5 }} />
               <Typography variant="h5" sx={{ fontWeight: 650, mb: 1 }}>Enterprise</Typography>
               <Typography variant="body2" sx={{ color: NEBULA.muted, mb: 2 }}>
-                Licensed by RivicQ GmbH. Enterprise claims apply only with a valid licence, configured database, and connected identity provider.
+                Licensed by RivicQ GmbH i.G. Enterprise claims apply only with a valid licence, configured database, and connected identity provider.
               </Typography>
               {ENTERPRISE_FEATURES.map((f) => (
                 <Stack key={f} direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75 }}>
@@ -719,25 +762,8 @@ const Home: React.FC = () => {
           </Stack>
         </Box>
 
-        <Box sx={{ gridColumn: '1 / -1', mt: 8, py: 3, borderTop: PRISM.border.hairline, borderColor: NEBULA.line }}>
-          <Stack spacing={1.25} alignItems="center">
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="center">
-              <BrandLogo compact dark />
-              <Typography variant="body2" sx={{ color: NEBULA.muted }}>© 2026 RivicQ GmbH · hello@rivicq.com</Typography>
-            </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="center">
-              <Button size="small" href="mailto:hello@rivicq.com">hello@</Button>
-              <Button size="small" onClick={() => navigate('/contact')}>Contact</Button>
-              <Button size="small" onClick={() => navigate('/dashboard')}>Console</Button>
-              <Button size="small" onClick={() => openExternal('docs/index.html')}>Docs</Button>
-              <Button size="small" onClick={() => openExternal('archify/site/reference.html')}>Reference</Button>
-              <Button size="small" onClick={() => openExternal('api/index.html')}>API</Button>
-              <Button size="small" href="https://github.com/RivicQ/RivicQ_CSPM_EaaS" target="_blank" rel="noopener noreferrer">Open Source</Button>
-              <Button size="small" onClick={() => navigate('/pricing')}>Pricing</Button>
-              <Button size="small" onClick={() => navigate('/request-demo')}>Request demo</Button>
-            </Stack>
-            <TrademarkNotice />
-          </Stack>
+        <Box sx={{ gridColumn: '1 / -1', p: 0 }}>
+          <CompanyFooter />
         </Box>
       </Box>
     </Box>

@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Box, Button, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+  Box, Button, Chip, Skeleton, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import PageFrame from '../components/PageFrame';
 import { EmptyState } from '../components/ui';
@@ -10,14 +10,24 @@ import { bomService } from '../services/api';
 import { layersForEdition } from '../data/bomFramework';
 import { useAuth } from '../context/AuthContext';
 import { isEnterpriseEdition } from '../config/editions';
-import { NEBULA } from '../theme/nebulaSurfaces';
+import { archifyChipTypographySx, NEBULA } from '../theme/nebulaSurfaces';
+import { tokens } from '../theme/tokens';
+
+const LAYER_MATURITY: Record<string, string> = {
+  cbom: 'Beta implemented',
+  sbom: 'Beta implemented',
+  qbom: 'Experimental',
+  hbom: 'Integration pending',
+  aibom: 'Integration pending',
+  ibom: 'Integration pending',
+};
 
 const BomIntelligence: React.FC = () => {
   const navigate = useNavigate();
   const { edition, isDemo } = useAuth();
   const paid = isEnterpriseEdition(edition);
   const layers = layersForEdition(paid);
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['bom-unified'],
     queryFn: () => bomService.getUnified().then((r) => r.data).catch(() => null),
     retry: 0,
@@ -45,10 +55,24 @@ const BomIntelligence: React.FC = () => {
       badge={paid ? 'Enterprise' : 'Community'}
       action={<Button size="small" variant="contained" onClick={() => navigate('/scanner')}>Scan</Button>}
     >
+      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
+        <Chip label="Beta implemented" size="small" variant="outlined" sx={archifyChipTypographySx} />
+        <Typography variant="caption" color="text.secondary">
+          Firmware reverse engineering and live model-weight inspection are not supported.
+        </Typography>
+      </Stack>
       <Typography color="text.secondary" sx={{ fontSize: '0.75rem', mb: 1 }}>
         {framework?.honesty || 'Mappings are not certifications. Partner APIs stay disconnected without credentials.'}
         {isDemo ? ' Demo uses labeled sample data.' : ''}
       </Typography>
+
+      {isLoading && (
+        <Stack spacing={1} sx={{ mb: 1.25 }} role="status">
+          <Skeleton variant="rounded" height={36} />
+          <Skeleton variant="rounded" height={36} />
+          <Skeleton variant="rounded" height={36} />
+        </Stack>
+      )}
 
       <Box
         sx={{
@@ -60,24 +84,28 @@ const BomIntelligence: React.FC = () => {
           mb: 1.25,
         }}
       >
-        <Table size="small">
+        <Table size="small" aria-label="BOM layer availability">
           <TableHead>
             <TableRow>
               <TableCell sx={{ py: 0.75, fontSize: 11, color: NEBULA.faint }}>Layer</TableCell>
               <TableCell sx={{ py: 0.75, fontSize: 11, color: NEBULA.faint }}>Status</TableCell>
+              <TableCell sx={{ py: 0.75, fontSize: 11, color: NEBULA.faint }}>Maturity</TableCell>
               <TableCell sx={{ py: 0.75, fontSize: 11, color: NEBULA.faint }} align="right">Assets</TableCell>
               <TableCell sx={{ py: 0.75, fontSize: 11, color: NEBULA.faint }}>Role</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {layers.map((l) => (
-              <TableRow key={l.id} sx={{ opacity: l.enabled ? 1 : 0.55 }}>
-                <TableCell sx={{ py: 0.75, fontWeight: 700, width: 88 }}>{l.name}</TableCell>
+              <TableRow key={l.id} sx={{ opacity: l.enabled ? 1 : 0.65 }}>
+                <TableCell sx={{ py: 0.75, fontWeight: 700, width: 88, fontFamily: tokens.typography.mono }}>{l.name}</TableCell>
                 <TableCell sx={{ py: 0.75 }}>
-                  <Chip size="small" label={l.enabled ? 'On' : 'Enterprise'} variant="outlined" sx={{ height: 20, fontSize: 10 }} />
+                  <Chip size="small" label={l.enabled ? 'Available' : 'Enterprise'} variant="outlined" sx={{ height: 20, fontSize: 10 }} />
+                </TableCell>
+                <TableCell sx={{ py: 0.75, color: 'var(--rvq-text-secondary)', fontSize: '0.75rem' }}>
+                  {LAYER_MATURITY[l.id] ?? 'Planned'}
                 </TableCell>
                 <TableCell sx={{ py: 0.75 }} align="right">{counts[l.id] || 0}</TableCell>
-                <TableCell sx={{ py: 0.75, color: 'text.secondary', fontSize: '0.75rem' }}>{l.role}</TableCell>
+                <TableCell sx={{ py: 0.75, color: 'var(--rvq-text-secondary)', fontSize: '0.75rem' }}>{l.role}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -93,7 +121,7 @@ const BomIntelligence: React.FC = () => {
           p: 1.25,
         }}
       >
-        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, mb: 0.75 }}>CBOM records</Typography>
+        <Typography component="h2" sx={{ fontSize: '0.8125rem', fontWeight: 700, mb: 0.75 }}>CBOM records</Typography>
         {(!data?.cbom || data.cbom.length === 0) ? (
           <EmptyState
             title="No CBOM components yet"
@@ -118,8 +146,13 @@ const BomIntelligence: React.FC = () => {
                   {row.name || row.component || row.algorithm || `Component ${i + 1}`}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {[row.algorithm, row.version, row.purl, row.risk].filter(Boolean).join(' · ') || 'No extra fields'}
+                  {[row.algorithm, row.version, row.risk].filter(Boolean).join(' · ') || 'No extra fields'}
                 </Typography>
+                {(row.purl || row.id) && (
+                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: tokens.typography.mono, wordBreak: 'break-all' }}>
+                    {row.purl || row.id}
+                  </Typography>
+                )}
               </Box>
             ))}
           </Stack>

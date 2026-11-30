@@ -56,7 +56,7 @@ Acceptance criteria:
 - Responsive checks cover desktop, tablet, and mobile; no horizontal overflow on changed pages.
 - Reduced motion is honored.
 
-Status: **IMPLEMENTED (PARTIAL)**. Evidence: shared token bridges, AuthChrome consolidation, public/console workflow surfaces, dark-nebula lock for exact RivicQ/Archify parity, and reduced-motion handling are in this branch; screenshot regression tooling remains **Planned** and pixel-level responsive review is not yet automated.
+Status: **IMPLEMENTED (PARTIAL)**. Evidence: shared token bridges, AuthChrome consolidation, public/console workflow surfaces, user-switchable dark/light themes with dark default, grouped navigation, global `RivicQ GmbH i.G.` footer, Archify plates/chips, and reduced-motion handling are in this branch; screenshot regression tooling remains **Planned** and pixel-level responsive review is not yet automated. See `docs/UX_REDESIGN_REPORT.md`.
 
 ### 2. Authentication and account experience
 

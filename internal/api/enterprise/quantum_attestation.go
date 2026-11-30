@@ -190,15 +190,19 @@ func (h *QuantumAttestationHandler) GetAttestation(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid attestation ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
 	var attestation QuantumAttestation
 	var attestationData []byte
 	query := `
 		SELECT id, tenant_id, asset_id, attestation_type, quantum_network, quantum_provider,
 		       qubit_count, error_rate, status, attestation_data, attested_at, expires_at
-		FROM quantum_attestations WHERE id = $1
+		FROM quantum_attestations WHERE id = $1 AND tenant_id = $2
 	`
-	err = h.db.QueryRow(query, attestationID).Scan(
+	err = h.db.QueryRow(query, attestationID, tenantID).Scan(
 		&attestation.ID, &attestation.TenantID, &attestation.AssetID,
 		&attestation.AttestationType, &attestation.QuantumNetwork, &attestation.QuantumProvider,
 		&attestation.QubitCount, &attestation.ErrorRate, &attestation.Status,

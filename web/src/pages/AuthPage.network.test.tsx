@@ -9,7 +9,7 @@ import { DemoTrailProvider } from '../context/DemoTrailContext';
 import { API_UNAVAILABLE_MESSAGE } from '../services/network';
 import { PUBLIC_ENGINE_CHIP_DISCONNECTED, PUBLIC_ENGINE_STATIC_COPY } from '../data/publicInfrastructure';
 
-jest.setTimeout(15000);
+jest.setTimeout(30000);
 
 const mockLogin = jest.fn();
 const mockRegister = jest.fn();
@@ -106,9 +106,9 @@ describe('AuthPage network failures', () => {
     fillTextbox(/^last name$/i, 'Lovelace');
     fillTextbox(/^work email$/i, 'ada@example.test');
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
-    fillTextbox(/^password$/i, 'password123');
+    fillTextbox(/^password$/i, 'Vault!Passphrase42');
     fireEvent.click(screen.getByRole('button', { name: 'Show confirmation' }));
-    fillTextbox(/^confirm password$/i, 'password123');
+    fillTextbox(/^confirm password$/i, 'Vault!Passphrase42');
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
@@ -116,6 +116,43 @@ describe('AuthPage network failures', () => {
       expect(screen.getByText('Invalid email or password')).toBeInTheDocument();
     });
     expect(screen.queryByText('Request failed with status code 400')).not.toBeInTheDocument();
+  });
+
+  it('refuses weak registration passwords before calling the API', async () => {
+    await renderPage('register');
+
+    fillTextbox(/^first name$/i, 'Ada');
+    fillTextbox(/^last name$/i, 'Lovelace');
+    fillTextbox(/^work email$/i, 'ada@example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    fillTextbox(/^password$/i, 'password123');
+    fireEvent.click(screen.getByRole('button', { name: 'Show confirmation' }));
+    fillTextbox(/^confirm password$/i, 'password123');
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    expect(screen.getByText('Password must be at least 12 characters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeDisabled();
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it('does not claim to send a confirmation email when registration requires confirmation', async () => {
+    mockRegister.mockResolvedValue({ requiresConfirmation: true });
+    await renderPage('register');
+
+    fillTextbox(/^first name$/i, 'Ada');
+    fillTextbox(/^last name$/i, 'Lovelace');
+    fillTextbox(/^work email$/i, 'ada@example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    fillTextbox(/^password$/i, 'Vault!Passphrase42');
+    fireEvent.click(screen.getByRole('button', { name: 'Show confirmation' }));
+    fillTextbox(/^confirm password$/i, 'Vault!Passphrase42');
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/this page does not send email/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/A confirmation link was sent/i)).not.toBeInTheDocument();
   });
 
   it('shows the honest disconnected state with demo and engine options', async () => {

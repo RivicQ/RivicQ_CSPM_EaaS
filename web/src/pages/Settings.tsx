@@ -8,8 +8,9 @@ import { authService } from '../services/api';
 import PageFrame from '../components/PageFrame';
 import { GlassCard } from '../components/ui';
 import GitHubRepoScanPanel from '../components/GitHubRepoScanPanel';
-import designSystem from '../theme/designSystem';
+import designSystem, { proBlueContainedButtonSx } from '../theme/designSystem';
 import { tokens } from '../theme/tokens';
+import { nebulaChipSx } from '../theme/nebulaSurfaces';
 
 const Settings: React.FC = () => {
   const { user, edition, backendReachable, isDemo, updateProfile, changePassword, refreshMe } = useAuth();
@@ -164,14 +165,14 @@ const Settings: React.FC = () => {
   };
 
   return (
-    <PageFrame eyebrow="Cryptographic Security Posture Management" title="Settings" subtitle="Profile, password, MFA, GitHub scanning, and workspace defaults. Cloud chips below are status placeholders until connectors are configured." badge={edition.toUpperCase()}>
+    <PageFrame eyebrow="Cryptographic Security Posture Management" title="Settings" subtitle="Profile, password, MFA, GitHub scanning, and workspace defaults. Cloud and integration chips are status placeholders, not connected systems." badge={edition.toUpperCase()}>
       <Grid container spacing={2.5}>
         <Grid item xs={12} md={6}>
           <GlassCard glow={tokens.colors.rivicq[500]} delay={0}>
             <Stack spacing={2.5}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Person color="primary" fontSize="small" />
-                <Typography variant="subtitle1" fontWeight={700}>Profile</Typography>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>Profile</Typography>
               </Stack>
               <Stack direction="row" spacing={2} alignItems="center">
                 <Box
@@ -190,9 +191,12 @@ const Settings: React.FC = () => {
                 <Box>
                   <Typography fontWeight={700}>{name || displayName}</Typography>
                   <Typography variant="body2" color="text.secondary">{email}</Typography>
-                  <Stack direction="row" spacing={0.75} sx={{ mt: 1 }}>
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
                     <Chip label={edition} size="small" sx={{ fontWeight: 600, fontSize: '0.7rem' }} />
                     <Chip label={user?.role || 'viewer'} size="small" variant="outlined" sx={{ fontSize: '0.7rem' }} />
+                    <Box sx={nebulaChipSx}>
+                      {backendReachable && !isDemo ? 'Profile · API-backed' : 'Profile · read-only session'}
+                    </Box>
                   </Stack>
                 </Box>
               </Stack>
@@ -200,7 +204,13 @@ const Settings: React.FC = () => {
               {profileMsg && <Alert severity="success">{profileMsg}</Alert>}
               <TextField fullWidth label="Display Name" value={name} onChange={(e) => setName(e.target.value)} size="small" />
               <TextField fullWidth label="Work email" value={email} size="small" disabled helperText="Email is the sign-in identifier and cannot be changed here." />
-              <Button variant="contained" startIcon={<Save />} disabled={busy} onClick={saveProfile} sx={{ background: designSystem.gradient.brand, alignSelf: 'flex-start', px: 3 }}>
+              <Button
+                variant="contained"
+                startIcon={<Save />}
+                disabled={busy}
+                onClick={saveProfile}
+                sx={{ ...proBlueContainedButtonSx, alignSelf: 'flex-start', px: 3 }}
+              >
                 Save profile
               </Button>
             </Stack>
@@ -212,10 +222,10 @@ const Settings: React.FC = () => {
             <Stack spacing={1.5}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Security color="secondary" fontSize="small" />
-                <Typography variant="subtitle1" fontWeight={700}>Security &amp; access</Typography>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>Security &amp; access</Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                MFA uses TOTP. Enrollment talks to <code>/auth/mfa/setup</code> — this switch does not fake a enabled state.
+                MFA uses TOTP. Enrollment talks to <code>/auth/mfa/setup</code> — the status below reflects the API response, not a local optimistic state.
               </Typography>
               {mfaErr && <Alert severity="error">{mfaErr}</Alert>}
               {mfaMsg && <Alert severity="success">{mfaMsg}</Alert>}
@@ -291,11 +301,12 @@ const Settings: React.FC = () => {
             <Stack spacing={2}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Cloud color="primary" fontSize="small" />
-                <Typography variant="subtitle1" fontWeight={700}>Cloud &amp; HSM integrations</Typography>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>Cloud &amp; HSM integrations</Typography>
               </Stack>
               <Alert severity="info">
                 Connectors are not marked connected unless the Enterprise control plane has credentials. Empty inventory is expected without them.
               </Alert>
+              <Box sx={nebulaChipSx}>Cloud / HSM · Integration pending</Box>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 <Chip icon={<Cloud />} label="AWS — configure in Admin / Multi-cloud" variant="outlined" size="small" />
                 <Chip icon={<Cloud />} label="GCP — configure in Admin / Multi-cloud" variant="outlined" size="small" />
@@ -314,8 +325,9 @@ const Settings: React.FC = () => {
             <Stack spacing={1.5}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Notifications color="primary" fontSize="small" />
-                <Typography variant="subtitle1" fontWeight={700}>Notifications</Typography>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>Notifications</Typography>
               </Stack>
+              <Box sx={nebulaChipSx}>Local browser storage · server delivery pending</Box>
               <Typography variant="caption" color="text.secondary">
                 Preferences are stored in this browser only until a notification service is wired.
               </Typography>
@@ -345,8 +357,9 @@ const Settings: React.FC = () => {
             <Stack spacing={1.5}>
               <Stack direction="row" spacing={1} alignItems="center">
                 <GitHub color="primary" fontSize="small" />
-                <Typography variant="subtitle1" fontWeight={700}>GitHub repository scanning</Typography>
+                <Typography component="h2" variant="subtitle1" fontWeight={700}>GitHub repository scanning</Typography>
                 <Chip label="Authorized Contents API" size="small" sx={{ fontWeight: 700, fontSize: '0.65rem' }} />
+                <Box sx={nebulaChipSx}>Real token or labeled demo fixture</Box>
               </Stack>
               <Typography variant="body2" color="text.secondary">
                 Connect an authorized repository. Scans use GitHub Contents APIs when GITHUB_TOKEN is set; otherwise DEMO_MODE serves the synthetic fixture with evidence-backed findings.

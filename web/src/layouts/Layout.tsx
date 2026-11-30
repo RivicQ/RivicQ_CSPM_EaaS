@@ -63,7 +63,6 @@ import {
   SwapHoriz,
   HelpOutline,
   BugReport,
-  MailOutline,
 } from '@mui/icons-material';
 import BomRibbon from '../components/bom/BomRibbon';
 import { motion } from 'framer-motion';
@@ -79,6 +78,8 @@ import RivicQAssistant from '../components/assistant/RivicQAssistant';
 import DemoEnvironmentBanner from '../components/demo/DemoEnvironmentBanner';
 import DemoTrailCoach from '../components/demo/DemoTrailCoach';
 import TrademarkNotice from '../components/TrademarkNotice';
+import ThemeToggle from '../components/ThemeToggle';
+import CompanyFooter from '../components/brand/CompanyFooter';
 import { useDemoTrail } from '../context/DemoTrailContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cbomService, inventoryService } from '../services/api';
@@ -243,6 +244,8 @@ const Layout: React.FC = () => {
 
   const ICON_FOR: Record<string, React.ReactElement> = {
     '/dashboard': <Dashboard />,
+    '/account': <Person />,
+    '/onboarding': <FactCheck />,
     '/findings': <BugReport />,
     '/assets': <Storage />,
     '/scanner': <Security />,
@@ -251,18 +254,23 @@ const Layout: React.FC = () => {
     '/cspm': <GppGood />,
     '/governance': <Policy />,
     '/security/api': <Api />,
+    '/security/ai': <Psychology />,
     '/analytics': <Analytics />,
     '/tools': <Category />,
     '/ecosystem': <CloudQueue />,
     '/pipeline': <Timeline />,
-    '/connectors/hsm': <VpnKey />,
-    '/contact': <MailOutline />,
-    '/ibm': <WorkspacePremium />,
+    '/workflow-studio': <Timeline />,
+    '/settings': <Settings />,
+    '/readiness': <FactCheck />,
     '/crm': <Assessment />,
+    '/connectors/hsm': <VpnKey />,
     '/enterprise/cloud-posture': <GppGood />,
     '/enterprise/compliance': <Assessment />,
     '/enterprise/quantum': <Psychology />,
+    '/enterprise/quantum-attestation': <GppGood />,
     '/enterprise/multicloud': <Cloud />,
+    '/enterprise/ibmcloud': <WorkspacePremium />,
+    '/enterprise/awscloud': <Cloud />,
     '/enterprise/inventory': <Storage />,
     '/enterprise/cspm': <GppGood />,
     '/enterprise/conformance-packs': <FactCheck />,
@@ -280,31 +288,44 @@ const Layout: React.FC = () => {
   });
 
   const bySection = (section: OpsSection) => OPS_ROUTES.filter((r) => r.section === section);
-  const operationsItems: NavItem[] = [
-    ...bySection('Operations').map((r) => toNav(r.path, r.text)),
-    ...(isDemo ? [toNav('/demo', 'Demo Trail', 'Operations')] : []),
+  const mapRoutes = (section: OpsSection): NavItem[] =>
+    bySection(section)
+      .filter((r) => !r.adminOnly || isAdminRole(user?.role))
+      .map((r) => toNav(r.path, r.text, section, Boolean(r.enterpriseOnly && !paid)));
+
+  const overviewItems = [
+    ...mapRoutes('Overview'),
+    ...(isDemo ? [{ text: 'Demo Trail', icon: <FactCheck />, path: '/demo', section: 'Overview' as OpsSection }] : []),
   ];
-  const postureItems: NavItem[] = bySection('Posture').map((r) => toNav(r.path, r.text, 'Posture'));
-  const integrationItems: NavItem[] = bySection('Integrations')
-    .filter((r) => !r.adminOnly || isAdminRole(user?.role))
-    .map((r) => toNav(r.path, r.text, 'Integrations'));
+  const discoveryItems = mapRoutes('Discovery');
+  const intelligenceItems = mapRoutes('Intelligence');
+  const reportingItems = mapRoutes('Reporting');
+  const platformItems = mapRoutes('Platform');
 
   const settingsItem: NavItem = { text: 'Settings', icon: <Settings />, path: '/settings' };
   const adminItem: NavItem = { text: 'Admin', icon: <AdminPanelSettings />, path: '/admin' };
-  const allWorkspaceItems = [...operationsItems, ...postureItems, ...integrationItems, settingsItem, ...(isAdminRole(user?.role) ? [adminItem] : [])];
+  const allWorkspaceItems = [
+    ...overviewItems,
+    ...discoveryItems,
+    ...intelligenceItems,
+    ...reportingItems,
+    ...platformItems,
+    settingsItem,
+    ...(isAdminRole(user?.role) ? [adminItem] : []),
+  ];
 
-  const enterpriseItems: NavItem[] = OPS_ROUTES.filter((r) => r.enterpriseOnly).map((r) =>
+  const enterpriseItems: NavItem[] = bySection('Enterprise').map((r) =>
     toNav(r.path, r.text, 'Enterprise', !paid),
   );
 
-  const enterpriseNav = enterpriseItems;
-
   const navMatch = (item: NavItem) => item.text.toLowerCase().includes(navQuery.trim().toLowerCase());
-  const workspaceSource = navQuery ? allWorkspaceItems : operationsItems;
-  const workspaceMatches = navQuery ? workspaceSource.filter(navMatch) : workspaceSource;
-  const postureMatches = navQuery ? postureItems.filter(navMatch) : postureItems;
-  const integrationMatches = navQuery ? integrationItems.filter(navMatch) : integrationItems;
-  const enterpriseMatches = navQuery ? enterpriseNav.filter(navMatch) : enterpriseNav;
+  const filterMatches = (items: NavItem[]) => (navQuery ? items.filter(navMatch) : items);
+  const overviewMatches = filterMatches(overviewItems);
+  const discoveryMatches = filterMatches(discoveryItems);
+  const intelligenceMatches = filterMatches(intelligenceItems);
+  const reportingMatches = filterMatches(reportingItems);
+  const platformMatches = filterMatches(platformItems);
+  const enterpriseMatches = filterMatches(enterpriseItems);
 
   const modulesNav: NavItem[] = [
     { text: 'All Modules', icon: <Category />, path: '/modules', section: 'Security Modules' },
@@ -323,11 +344,13 @@ const Layout: React.FC = () => {
   const isActive = (path: string) => location.pathname === path || (path !== '/dashboard' && location.pathname.startsWith(path + '/'));
 
   const currentSection = React.useMemo(() => {
-    if (postureItems.some((it) => isActive(it.path))) return 'Posture';
-    if (integrationItems.some((it) => isActive(it.path))) return 'Integrations';
+    if (discoveryItems.some((it) => isActive(it.path))) return 'Discovery';
+    if (intelligenceItems.some((it) => isActive(it.path))) return 'Intelligence';
+    if (reportingItems.some((it) => isActive(it.path))) return 'Reporting';
+    if (platformItems.some((it) => isActive(it.path))) return 'Platform';
     if (enterpriseItems.some((it) => isActive(it.path))) return 'Enterprise';
     if (location.pathname.startsWith('/modules')) return 'Security Modules';
-    return 'Operations';
+    return 'Overview';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -344,6 +367,13 @@ const Layout: React.FC = () => {
     return active?.text ?? titleFor(location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
+
+  const mobileNavItems = [
+    overviewItems.find((it) => it.path === '/dashboard'),
+    discoveryItems.find((it) => it.path === '/findings'),
+    discoveryItems.find((it) => it.path === '/assets'),
+    reportingItems.find((it) => it.path === '/analytics'),
+  ].filter((item): item is NavItem => Boolean(item));
 
   const renderNavItem = (item: NavItem, dense = false) => {
     const active = isActive(item.path);
@@ -421,7 +451,7 @@ const Layout: React.FC = () => {
         )}
       </Box>
 
-      <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
+      <Divider sx={{ borderColor: 'var(--rvq-border)', flexShrink: 0 }} />
 
       {!(sidebarCollapsed && isDesktop) && (
         <Box sx={{ px: 1.5, pt: 1.25, pb: 0.5, flexShrink: 0 }}>
@@ -433,11 +463,11 @@ const Layout: React.FC = () => {
               px: 1.25,
               py: 0.6,
               borderRadius: `${designSystem.radius.md}px`,
-              bgcolor: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.1)',
+              bgcolor: 'var(--rvq-surface)',
+              border: '1px solid var(--rvq-border)',
               transition: designSystem.motion.smooth,
               '&:focus-within': {
-                bgcolor: 'rgba(255,255,255,0.1)',
+                bgcolor: 'var(--rvq-surface-raised)',
                 borderColor: designSystem.proBlue.accent,
               },
             }}
@@ -463,8 +493,6 @@ const Layout: React.FC = () => {
         </Box>
       )}
 
-      {/* Single scroll container so every nav item (Workspace, Enterprise,
-          and expanded Security Modules) is always reachable on short screens. */}
       <Box
         sx={{
           flex: 1,
@@ -473,45 +501,32 @@ const Layout: React.FC = () => {
           ...sidebarScrollSx,
         }}
       >
-        {workspaceMatches.length > 0 && (
-          <List sx={{ px: 0, py: 0 }}>
-            <Typography variant="caption" sx={{ ...sidebarSectionLabelSx, display: sidebarCollapsed && isDesktop ? 'none' : 'block' }}>
-              Operations
-            </Typography>
-            {workspaceMatches.map((item) => renderNavItem(item))}
-          </List>
-        )}
+        {[
+          { label: 'Overview', items: overviewMatches },
+          { label: 'Discovery', items: discoveryMatches },
+          { label: 'Intelligence', items: intelligenceMatches },
+          { label: 'Reporting', items: reportingMatches },
+          { label: 'Platform', items: platformMatches },
+          { label: 'Enterprise', items: enterpriseMatches },
+        ].map((group) => (
+          group.items.length === 0 ? null : (
+            <List key={group.label} sx={{ px: 0, py: 0 }}>
+              <Typography variant="caption" sx={{ ...sidebarSectionLabelSx, display: sidebarCollapsed && isDesktop ? 'none' : 'block' }}>
+                {group.label}
+              </Typography>
+              {group.items.map((item) => renderNavItem(item))}
+            </List>
+          )
+        ))}
 
-        {postureMatches.length > 0 && (
-          <List sx={{ px: 0, py: 0 }}>
-            <Typography variant="caption" sx={{ ...sidebarSectionLabelSx, display: sidebarCollapsed && isDesktop ? 'none' : 'block' }}>
-              Posture
-            </Typography>
-            {postureMatches.map((item) => renderNavItem(item))}
-          </List>
-        )}
-
-        {integrationMatches.length > 0 && (
-          <List sx={{ px: 0, py: 0 }}>
-            <Typography variant="caption" sx={{ ...sidebarSectionLabelSx, display: sidebarCollapsed && isDesktop ? 'none' : 'block' }}>
-              Integrations
-            </Typography>
-            {integrationMatches.map((item) => renderNavItem(item))}
-          </List>
-        )}
-
-        <Divider sx={{ my: 0.5, borderColor: 'rgba(255,255,255,0.08)' }} />
-
-        {enterpriseMatches.length > 0 && (
-          <List sx={{ px: 0, py: 0 }}>
-            <Typography variant="caption" sx={{ ...sidebarSectionLabelSx, display: sidebarCollapsed && isDesktop ? 'none' : 'block' }}>
-              Enterprise
-            </Typography>
-            {enterpriseMatches.map((item) => renderNavItem(item))}
-          </List>
-        )}
-
-        {navQuery && workspaceMatches.length === 0 && postureMatches.length === 0 && integrationMatches.length === 0 && enterpriseMatches.length === 0 && (
+        {navQuery && [
+          ...overviewMatches,
+          ...discoveryMatches,
+          ...intelligenceMatches,
+          ...reportingMatches,
+          ...platformMatches,
+          ...enterpriseMatches,
+        ].length === 0 && (
           <Typography variant="caption" sx={{ px: 2.5, py: 1, display: 'block', color: designSystem.proBlue.textMuted }}>
             No navigation matches “{navQuery}”.
           </Typography>
@@ -519,7 +534,7 @@ const Layout: React.FC = () => {
 
         {!navQuery && (
           <>
-            <Divider sx={{ my: 0.5, borderColor: 'rgba(255,255,255,0.08)' }} />
+            <Divider sx={{ my: 0.5, borderColor: 'var(--rvq-border)' }} />
 
             <List sx={{ px: 0, py: 0 }}>
               <ListItem disablePadding sx={{ px: 1.5, mb: 0.125 }}>
@@ -556,7 +571,7 @@ const Layout: React.FC = () => {
         )}
       </Box>
 
-      <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
+      <Divider sx={{ borderColor: 'var(--rvq-border)', flexShrink: 0 }} />
 
       <List sx={{ px: 0, py: 0.5, flexShrink: 0 }}>
         {isAdminRole(user?.role) && renderNavItem(adminItem)}
@@ -580,20 +595,20 @@ const Layout: React.FC = () => {
                 cursor: 'pointer',
                 borderStyle: 'dashed',
                 color: designSystem.proBlue.textSecondary,
-                borderColor: 'rgba(255,255,255,0.2)',
+                borderColor: 'var(--rvq-border-strong)',
                 '&:hover': { bgcolor: designSystem.proBlue.navHover },
               }}
             />
           )}
           <Box sx={{ px: 0.5 }}>
             <StatusChip status={backendReachable ? 'healthy' : isDemo ? 'warning' : 'disconnected'} />
-            <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'rgba(247,245,251,0.45)' }}>
+            <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'var(--rvq-text-muted)' }}>
               {backendReachable ? 'API reachable' : isDemo ? 'Demo session · no live estate' : 'API disconnected'}
             </Typography>
           </Box>
           <TrademarkNotice
             compact
-            sx={{ color: 'rgba(247,245,251,0.45)', px: 0.5 }}
+            sx={{ color: 'var(--rvq-text-muted)', px: 0.5 }}
           />
         </Stack>
       </Box>
@@ -734,6 +749,8 @@ const Layout: React.FC = () => {
             </Tooltip>
 
 
+            <ThemeToggle />
+
             <Tooltip title="Refresh workspace data">
               <IconButton
                 aria-label="Refresh"
@@ -797,7 +814,7 @@ const Layout: React.FC = () => {
                   color: '#fff',
                   fontWeight: 600,
                   fontSize: '0.8125rem',
-                  border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.9)'}`,
+                  border: '1px solid var(--rvq-border-strong)',
                   boxShadow: 'none',
                 }}
               >
@@ -951,6 +968,7 @@ const Layout: React.FC = () => {
             <Outlet />
           </Box>
         </motion.div>
+        <CompanyFooter compact />
       </Box>
       {isMobile && (
         <Paper
@@ -969,15 +987,14 @@ const Layout: React.FC = () => {
         >
           <BottomNavigation
             showLabels
-            value={Math.max(0, [operationsItems[0], operationsItems[1], operationsItems[3], operationsItems[2]].findIndex((it) => isActive(it.path)))}
+            value={Math.max(0, mobileNavItems.findIndex((it) => isActive(it.path)))}
             onChange={(_, idx) => {
-              const mobileNav = [operationsItems[0], operationsItems[1], operationsItems[3], operationsItems[2]];
-              const item = mobileNav[idx];
+              const item = mobileNavItems[idx];
               if (item) handleNavigation(item.path);
             }}
             sx={{ height: 56 }}
           >
-            {[operationsItems[0], operationsItems[1], operationsItems[3], operationsItems[2]].map((item) => (
+            {mobileNavItems.map((item) => (
               <BottomNavigationAction key={item.path} label={item.text.split(' ')[0]} icon={item.icon} />
             ))}
           </BottomNavigation>

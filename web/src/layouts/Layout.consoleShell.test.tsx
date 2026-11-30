@@ -10,8 +10,11 @@ describe('Layout console shell', () => {
     expect(source).toContain('<ArchifySurface placement="backdrop" variant="console" />');
   });
 
-  it('removes the public theme toggle from the console app bar', () => {
-    expect(source).not.toContain('ThemeToggle');
-    expect(source).not.toContain('toggleMode');
+  it('exposes the shared theme toggle in the console app bar', () => {
+    expect(source).toContain('<ThemeToggle />');
+  });
+
+  it('renders the global company footer', () => {
+    expect(source).toContain('<CompanyFooter compact />');
   });
 });

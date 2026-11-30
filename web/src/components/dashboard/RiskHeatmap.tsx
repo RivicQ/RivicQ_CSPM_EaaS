@@ -42,6 +42,11 @@ const RiskHeatmap: React.FC<RiskHeatmapProps> = ({
 
   return (
     <Box sx={{ minWidth: 0 }}>
+      {data.length === 0 && (
+        <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', mb: 1 }}>
+          No finding density data for this period.
+        </Typography>
+      )}
       <Stack direction="row" spacing={1} sx={{ mb: 0.75, pl: { xs: 0, sm: 3.5 }, display: { xs: 'none', sm: 'flex' } }}>
         {dayHeaders.map((day) => (
           <Typography
@@ -103,11 +108,13 @@ const RiskHeatmap: React.FC<RiskHeatmapProps> = ({
                     component="button"
                     type="button"
                     onClick={() => onSelect?.(isSelected ? null : cell)}
+                    aria-label={`${cell.label}: ${cell.count} findings, ${RISK_LABELS[cell.risk] ?? 'None'}`}
                     sx={{
                       aspectRatio: '1',
                       border: 'none',
                       p: 0,
                       borderRadius: 0.75,
+                      '&:focus-visible': { outline: '2px solid var(--rvq-accent)', outlineOffset: 2 },
                       cursor: 'pointer',
                       bgcolor: isEmpty
                         ? theme.palette.mode === 'dark'

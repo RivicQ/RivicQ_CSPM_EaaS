@@ -187,15 +187,19 @@ func (h *TerraformHandler) GetTerraformResource(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid resource ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
 	var resource TerraformResource
 	query := `
 		SELECT id, tenant_id, terraform_state_id, workspace, module_source, module_version,
 		       resource_type, resource_name, provider, cloud_provider, region, 
 		       configuration, security_findings, compliance_violations, last_plan_at, last_apply_at
-		FROM terraform_assets WHERE id = $1
+		FROM terraform_assets WHERE id = $1 AND tenant_id = $2
 	`
-	err = h.db.QueryRow(query, resourceID).Scan(
+	err = h.db.QueryRow(query, resourceID, tenantID).Scan(
 		&resource.ID, &resource.TenantID, &resource.TerraformStateID, &resource.Workspace,
 		&resource.ModuleSource, &resource.ModuleVersion, &resource.ResourceType,
 		&resource.ResourceName, &resource.Provider, &resource.CloudProvider, &resource.Region,

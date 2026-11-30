@@ -16,7 +16,8 @@ import ArchifyWorkflowEmbed from '../components/brand/ArchifyWorkflowEmbed';
 import { useAuth } from '../context/AuthContext';
 import { platformService } from '../services/api';
 import { PUBLIC_PAGES_SALES_FORM } from '../data/publicInfrastructure';
-import { ARCHIFY_FONTS, archifyEyebrowSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
+import { proBlueContainedButtonSx } from '../theme/designSystem';
+import { ARCHIFY_FONTS, archifyEyebrowSx, nebulaChipSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
 
 const ROLES = [
   'Security leader',
@@ -105,29 +106,40 @@ const BetaSignup: React.FC = () => {
       <Container maxWidth="sm" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography sx={archifyEyebrowSx}>Access · Beta signup · RivicQ GmbH</Typography>
         <Typography
+          component="h1"
           sx={{
             fontFamily: ARCHIFY_FONTS.title,
             fontSize: { xs: '2rem', md: '2.6rem' },
             fontWeight: 500,
             letterSpacing: '-0.04em',
-            color: 'text.primary',
+            color: 'var(--rvq-text)',
             mt: 1,
           }}
         >
           Register your interest
         </Typography>
-        <Typography sx={{ color: 'text.secondary', mt: 1.5, mb: 3 }}>
+        <Typography sx={{ color: 'var(--rvq-text-secondary)', mt: 1.5, mb: 2, lineHeight: 1.65 }}>
           Tell us about your environment and interest. This records a sales request only; it does not enroll you in a
           beta, approve access, or issue an invitation.
         </Typography>
+        <Box sx={{ ...nebulaChipSx, display: 'inline-flex', mb: 3 }}>
+          Sales request · beta access not granted
+        </Box>
         {done ? (
           <Box role="status" sx={{ ...nebulaPanelSx, p: 2, color: 'text.secondary' }}>
             {SUCCESS_MESSAGE}
           </Box>
         ) : (
-          <Box component="form" onSubmit={submit} sx={{ ...nebulaPanelSx, p: 3 }}>
+          <Box component="form" onSubmit={submit} sx={{ ...nebulaPanelSx, p: 3 }} aria-labelledby="beta-request-heading">
+            <Typography
+              component="h2"
+              id="beta-request-heading"
+              sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, fontSize: '1.125rem', mb: 1.5 }}
+            >
+              Request details
+            </Typography>
             {!backendReachable && (
-              <Box sx={{ ...nebulaPanelSx, p: 1.75, mb: 2, bgcolor: 'background.default', color: 'text.secondary' }}>
+              <Box role="note" sx={{ ...nebulaPanelSx, p: 1.75, mb: 2, bgcolor: 'var(--rvq-canvas)', color: 'var(--rvq-text-secondary)' }}>
                 <Typography sx={{ fontSize: '0.8125rem' }}>{OFFLINE_NOTICE}</Typography>
                 {mailtoOpened && (
                   <Typography sx={{ fontSize: '0.8125rem', mt: 0.75 }}>
@@ -137,7 +149,7 @@ const BetaSignup: React.FC = () => {
               </Box>
             )}
             {error && (
-              <Box sx={{ ...nebulaPanelSx, p: 1.75, mb: 2, borderColor: 'error.main', color: 'error.light' }}>
+              <Box role="alert" sx={{ ...nebulaPanelSx, p: 1.75, mb: 2, borderColor: 'error.main', color: 'var(--rvq-text)' }}>
                 <Typography sx={{ fontSize: '0.8125rem' }}>{error}</Typography>
               </Box>
             )}
@@ -225,7 +237,7 @@ const BetaSignup: React.FC = () => {
                 variant="contained"
                 size="large"
                 disabled={loading}
-                sx={{ borderRadius: 999, bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
+                sx={{ ...proBlueContainedButtonSx, alignSelf: 'flex-start', px: 3 }}
               >
                 {loading ? 'Sending…' : backendReachable ? 'Submit request' : 'Email sales@'}
               </Button>

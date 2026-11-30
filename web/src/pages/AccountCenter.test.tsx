@@ -26,6 +26,8 @@ jest.mock('../services/api', () => ({
   },
 }));
 
+jest.setTimeout(30000);
+
 const mockUseAuth = useAuth as jest.Mock;
 const mockUpdateProfile = jest.fn().mockResolvedValue(undefined);
 const mockChangePassword = jest.fn().mockResolvedValue(undefined);

@@ -44,6 +44,7 @@ const StatCard: React.FC<StatCardProps> = ({
       transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : delay * dashboardDesign.motion.stagger, ease: [0.4, 0, 0.2, 1] }}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${label}: ${value}` : undefined}
       onClick={onClick}
       onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
       sx={{
@@ -55,6 +56,10 @@ const StatCard: React.FC<StatCardProps> = ({
         py: 1.25,
         transition: dashboardDesign.motion.transition,
         cursor: onClick ? 'pointer' : 'default',
+        '&:focus-visible': {
+          outline: `2px solid var(--rvq-accent)`,
+          outlineOffset: 2,
+        },
         '&:hover': {
           borderColor: NEBULA.lineHi,
           boxShadow: 'none',
@@ -124,7 +129,7 @@ const StatCard: React.FC<StatCardProps> = ({
               borderRadius: `${dashboardDesign.radius.sm}px`,
               display: 'grid',
               placeItems: 'center',
-              background: 'rgba(255,255,255,0.04)',
+              background: 'var(--rvq-surface-overlay)',
               color,
               flexShrink: 0,
               border: 1,

@@ -457,6 +457,22 @@ func RunEnterpriseMigrations(db *EnterpriseDB) error {
 			response_body TEXT,
 			delivered_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 		);`,
+
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS organization_id VARCHAR(100);`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS credentials_encrypted JSONB;`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS regions TEXT[];`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS services TEXT[];`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS last_scan_at TIMESTAMP WITH TIME ZONE;`,
+
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS asset_id UUID REFERENCES inventory_assets(id);`,
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS quantum_provider VARCHAR(100);`,
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS qubit_count INTEGER;`,
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS error_rate DECIMAL(5,4);`,
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS attestation_data JSONB;`,
+		`ALTER TABLE quantum_attestations ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP WITH TIME ZONE;`,
+
+		`ALTER TABLE compliance_controls ADD COLUMN IF NOT EXISTS tenant_id TEXT REFERENCES tenants(id);`,
+		`UPDATE compliance_controls SET tenant_id = f.tenant_id FROM compliance_frameworks f WHERE compliance_controls.framework_id = f.id AND compliance_controls.tenant_id IS NULL;`,
 	}
 
 	for _, query := range queries {

@@ -194,6 +194,10 @@ func (h *MultiCloudHandler) UpdateCloudAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
 	var req struct {
 		AccountName string   `json:"account_name"`
@@ -216,11 +220,16 @@ func (h *MultiCloudHandler) UpdateCloudAccount(c *gin.Context) {
 		    services = COALESCE($3, services),
 		    status = COALESCE(NULLIF($4, ''), status),
 		    updated_at = NOW()
-		WHERE id = $5
+		WHERE id = $5 AND tenant_id = $6
 	`
-	_, err = h.db.Exec(query, req.AccountName, regionsJSON, servicesJSON, req.Status, accountID)
+	result, err := h.db.Exec(query, req.AccountName, regionsJSON, servicesJSON, req.Status, accountID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update cloud account"})
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Cloud account not found"})
 		return
 	}
 
@@ -238,10 +247,19 @@ func (h *MultiCloudHandler) DeleteCloudAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account ID"})
 		return
 	}
+	tenantID, ok := jwtTenantOrAbort(c)
+	if !ok {
+		return
+	}
 
-	_, err = h.db.Exec("DELETE FROM cloud_accounts WHERE id = $1", accountID)
+	result, err := h.db.Exec("DELETE FROM cloud_accounts WHERE id = $1 AND tenant_id = $2", accountID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete cloud account"})
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Cloud account not found"})
 		return
 	}
 

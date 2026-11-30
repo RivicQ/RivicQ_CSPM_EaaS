@@ -325,10 +325,10 @@ func (h *ComplianceHandler) ListControls(c *gin.Context) {
 		SELECT id, framework_id, control_id, title, description, category,
 		       severity, status, evidence, remediation, automated, last_checked_at
 		FROM compliance_controls
-		WHERE framework_id = $1
+		WHERE framework_id = $1 AND tenant_id = $2
 		ORDER BY severity DESC, control_id
 	`
-	rows, err := h.db.Query(query, frameworkID)
+	rows, err := h.db.Query(query, frameworkID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list controls"})
 		return

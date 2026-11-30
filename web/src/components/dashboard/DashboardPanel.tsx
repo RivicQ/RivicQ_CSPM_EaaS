@@ -53,13 +53,13 @@ const DashboardPanel: React.FC<DashboardPanelProps> = ({
         }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="subtitle1" sx={{ ...panelTitleSx, fontSize: { xs: '0.875rem', md: '0.9375rem' } }}>
+          <Typography component="h2" variant="subtitle1" sx={{ ...panelTitleSx, fontSize: { xs: '0.875rem', md: '0.9375rem' } }}>
             {title}
           </Typography>
           {subtitle && (
             <Typography
               sx={{
-                color: 'text.secondary',
+                color: 'var(--rvq-text-secondary)',
                 fontSize: { xs: '0.6875rem', md: '0.75rem' },
                 mt: 0.25,
                 lineHeight: 1.5,
@@ -89,7 +89,7 @@ const DashboardPanel: React.FC<DashboardPanelProps> = ({
           p: noPadding ? 0 : { xs: 1.25, md: 1.5 },
           pt: noPadding ? 0 : 0,
           borderTop: 1,
-          borderColor: 'divider',
+          borderColor: 'var(--rvq-border)',
           overflow: 'hidden',
         }}
       >

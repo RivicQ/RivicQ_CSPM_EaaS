@@ -55,6 +55,8 @@ UI colors follow the **Security Cloud** nebula ledger (`#000000` canvas, `#0A0A0
 - [OSS Architecture](oss-architecture.md)
 - [Enterprise SaaS architecture](ARCHITECTURE.md) — four-layer CBOM, control plane, hardware/QSIC scope
 - [Client architecture](CLIENT_ARCHITECTURE.md) — discover → mitigate → report from OSS to Enterprise
+- [OSS-to-Enterprise architecture and security review](OSS_TO_ENTERPRISE_ARCHITECTURE_SECURITY_REVIEW.md) — full system map, verified controls, findings, and remediation order
+- [UX redesign report](UX_REDESIGN_REPORT.md) — implemented console/public workflow alignment, verification, and remaining screenshot gaps
 - [PRD](PRD.md) · [BRD](BRD.md) · [SRD](SRD.md) — product, business, and software requirements. Console maps stay small; the full stage is the Archify site
 - [Security Cloud UX](UX_DESIGN.md) — core product visual system
 - [Operator UX audit](ux/README.md) — findings queue, IA, scorecard
@@ -65,6 +67,18 @@ UI colors follow the **Security Cloud** nebula ledger (`#000000` canvas, `#0A0A0
 - [Security Control Matrix](SECURITY_CONTROL_MATRIX.md) — mappings, not certifications
 - [Optional scanners](INTEGRATIONS.md) — Syft, Trivy, Grype, Gitleaks, OSV on PATH
 - [Rollback Runbook](ROLLBACK_RUNBOOK.md)
+
+## Engineering and product modernization
+
+- [Comprehensive repository audit](engineering/COMPREHENSIVE_REPOSITORY_AUDIT.md)
+- [Security audit](engineering/SECURITY_AUDIT.md)
+- [Reliability audit](engineering/RELIABILITY_AUDIT.md)
+- [UX audit](engineering/UX_AUDIT.md)
+- [Scanner validation](engineering/SCANNER_VALIDATION.md)
+- [Implementation plan](engineering/IMPLEMENTATION_PLAN.md)
+- [Final engineering report](engineering/FINAL_ENGINEERING_REPORT.md)
+- [Remaining backlog](engineering/REMAINING_BACKLOG.md)
+- [Beta readiness](product/BETA_READINESS.md)
 
 ## Partners (Infineon / G+D)
 

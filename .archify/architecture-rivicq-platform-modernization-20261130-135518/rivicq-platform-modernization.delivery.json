@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "8964aead-d9fe-4dc5-8c84-efec302846e9",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/re1/re1/CSPM/.archify/architecture-rivicq-platform-modernization-20261130-135518/candidate.json",
+  "output": "/Users/re1/re1/CSPM/.archify/architecture-rivicq-platform-modernization-20261130-135518/rivicq-platform-modernization.html",
+  "specification": {
+    "sha256": "73a6901284cd2c007b216b6951310bf7d3a536bd60917258e5132cb84dbdb6ef",
+    "bytes": 6938
+  },
+  "artifact": {
+    "sha256": "9f415558ab2403dd502d292412f5a8fe981453ee47fdc3735270c059c9679d72",
+    "bytes": 769120
+  }
+}

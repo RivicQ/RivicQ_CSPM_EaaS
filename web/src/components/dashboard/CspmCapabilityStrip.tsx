@@ -6,24 +6,25 @@ import {
 import { motion, useReducedMotion } from 'framer-motion';
 import dashboardDesign from '../../theme/dashboardDesign';
 import designSystem from '../../theme/designSystem';
-import { NEBULA } from '../../theme/nebulaSurfaces';
+import { archifyChipTypographySx, NEBULA } from '../../theme/nebulaSurfaces';
 import { tokens } from '../../theme/tokens';
 
 type Capability = {
   label: string;
   hint: string;
+  maturity: string;
   icon: React.ReactNode;
   path: string;
   accent: string;
 };
 
 const CAPABILITIES: Capability[] = [
-  { label: 'CBOM', hint: 'Cryptographic inventory', icon: <AccountTree />, path: '/bom', accent: tokens.colors.rivicq[500] },
-  { label: 'SBOM', hint: 'Software + crypto libraries', icon: <GitHub />, path: '/bom', accent: tokens.colors.crypto.quantum },
-  { label: 'Scanner', hint: 'Website, host, repo scans', icon: <Memory />, path: '/scanner', accent: tokens.colors.crypto.quantum },
-  { label: 'PQC', hint: 'Planning, not key rotation', icon: <Psychology />, path: '/migration', accent: tokens.colors.rivicq[500] },
-  { label: 'Governance', hint: 'Control mapping', icon: <FactCheck />, path: '/governance', accent: tokens.colors.crypto.low },
-  { label: 'Pipeline', hint: 'Eight-stage DevSecOps', icon: <Hub />, path: '/pipeline', accent: tokens.colors.crypto.info },
+  { label: 'CBOM', hint: 'Cryptographic inventory', maturity: 'Beta implemented', icon: <AccountTree />, path: '/bom', accent: tokens.colors.rivicq[500] },
+  { label: 'SBOM', hint: 'Software + crypto libraries', maturity: 'Beta implemented', icon: <GitHub />, path: '/bom', accent: tokens.colors.crypto.quantum },
+  { label: 'Scanner', hint: 'Website, host, repo scans', maturity: 'Beta implemented', icon: <Memory />, path: '/scanner', accent: tokens.colors.crypto.quantum },
+  { label: 'PQC', hint: 'Planning, not key rotation', maturity: 'Experimental', icon: <Psychology />, path: '/migration', accent: tokens.colors.rivicq[500] },
+  { label: 'Governance', hint: 'Control mapping', maturity: 'Beta implemented', icon: <FactCheck />, path: '/governance', accent: tokens.colors.crypto.low },
+  { label: 'Pipeline', hint: 'Eight-stage DevSecOps', maturity: 'Integration pending', icon: <Hub />, path: '/pipeline', accent: tokens.colors.crypto.info },
 ];
 
 type CspmCapabilityStripProps = {
@@ -35,10 +36,10 @@ const CspmCapabilityStrip: React.FC<CspmCapabilityStripProps> = ({ onNavigate })
   return (
     <Box sx={{ mb: dashboardDesign.layout.sectionGap }}>
       <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
-        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, letterSpacing: '-0.01em' }}>
+        <Typography component="h2" sx={{ fontSize: '0.8125rem', fontWeight: 700, letterSpacing: '-0.01em' }}>
           Cryptographic Security Posture Management
         </Typography>
-        <Typography sx={{ color: 'text.secondary', fontSize: '0.6875rem' }}>
+        <Typography sx={{ color: 'var(--rvq-text-secondary)', fontSize: '0.6875rem' }}>
           Community CBOM + SBOM — Enterprise Q/H/AI/I locked
         </Typography>
       </Stack>
@@ -62,6 +63,7 @@ const CspmCapabilityStrip: React.FC<CspmCapabilityStripProps> = ({ onNavigate })
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : index * dashboardDesign.motion.stagger }}
             onClick={() => onNavigate(item.path)}
+            aria-label={`${item.label}: ${item.hint}. ${item.maturity}`}
             sx={{
               ...dashboardDesign.panel,
               display: 'flex',
@@ -75,6 +77,10 @@ const CspmCapabilityStrip: React.FC<CspmCapabilityStripProps> = ({ onNavigate })
               cursor: 'pointer',
               font: 'inherit',
               transition: designSystem.motion.smooth,
+              '&:focus-visible': {
+                outline: `2px solid ${NEBULA.accent}`,
+                outlineOffset: 2,
+              },
               '&:hover': {
                 borderColor: NEBULA.lineHi,
                 boxShadow: 'none',
@@ -88,7 +94,7 @@ const CspmCapabilityStrip: React.FC<CspmCapabilityStripProps> = ({ onNavigate })
                 borderRadius: `${designSystem.radius.sm}px`,
                 display: 'grid',
                 placeItems: 'center',
-                bgcolor: 'rgba(255,255,255,0.04)',
+                bgcolor: 'var(--rvq-surface-overlay)',
                 color: NEBULA.muted,
                 flexShrink: 0,
                 '& svg': { fontSize: 18 },
@@ -98,7 +104,10 @@ const CspmCapabilityStrip: React.FC<CspmCapabilityStripProps> = ({ onNavigate })
             </Box>
             <Box sx={{ minWidth: 0 }}>
               <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, lineHeight: 1.2 }}>{item.label}</Typography>
-              <Typography sx={{ fontSize: '0.6875rem', color: 'text.secondary', mt: 0.25 }}>{item.hint}</Typography>
+              <Typography sx={{ fontSize: '0.6875rem', color: 'var(--rvq-text-secondary)', mt: 0.25 }}>{item.hint}</Typography>
+              <Typography sx={{ ...archifyChipTypographySx, fontSize: '0.6rem', color: 'var(--rvq-text-muted)', mt: 0.35 }}>
+                {item.maturity}
+              </Typography>
             </Box>
           </Box>
         ))}

@@ -116,7 +116,11 @@ const TabPanel: React.FC<{ panelId: TabKey; children: React.ReactNode }> = ({ pa
     id={`account-panel-${panelId}`}
     aria-labelledby={`account-tab-${panelId}`}
     tabIndex={0}
-    sx={{ minWidth: 0, pt: 2 }}
+    sx={{
+      minWidth: 0,
+      pt: 2,
+      '&:focus-visible': { outline: `2px solid ${NEBULA.accent}`, outlineOffset: 2 },
+    }}
   >
     {children}
   </Box>
@@ -149,6 +153,7 @@ const SectionCard: React.FC<{ title: string; caption?: string; children: React.R
       />
       <Box sx={{ minWidth: 0 }}>
         <Typography
+          component="h2"
           sx={{
             fontFamily: ARCHIFY_FONTS.title,
             fontWeight: 600,

@@ -5,10 +5,10 @@ import { ThemeProvider } from '@mui/material/styles';
 import { CssBaseline, GlobalStyles } from '@mui/material';
 import { MotionConfig } from 'framer-motion';
 import { getAppTheme } from './theme/theme';
-import { prismCssVariables, prismPalette, type PrismMode } from './theme/prism';
+import { prismCssVariables, prismPalette } from './theme/prism';
 
 import Layout from './layouts/Layout';
-import { ThemeModeProvider } from './theme/ThemeContext';
+import { ThemeModeProvider, useThemeMode } from './theme/ThemeContext';
 import RequireAuth from './components/RequireAuth';
 import RequireEnterprise from './components/RequireEnterprise';
 import RequireRole from './components/RequireRole';
@@ -101,10 +101,9 @@ const wrap = (Component: React.ComponentType<any>, name: string) => (
   </PageErrorBoundary>
 );
 
-const App: React.FC = () => {
-  const mode: PrismMode = 'dark';
+const AppProviders: React.FC = () => {
+  const { mode } = useThemeMode();
   const theme = React.useMemo(() => getAppTheme(mode), [mode]);
-  const toggleMode = React.useCallback(() => {}, []);
 
   const queryClient = React.useMemo(
     () =>
@@ -120,19 +119,12 @@ const App: React.FC = () => {
     []
   );
 
-  React.useEffect(() => {
-    document.documentElement.dataset.theme = mode;
-    document.documentElement.style.colorScheme = mode;
-  }, [mode]);
-
   return (
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <ThemeModeProvider mode={mode} toggleMode={toggleMode}>
-            <ThemeProvider theme={theme}>
-              <MotionConfig reducedMotion="user">
-              <CssBaseline />
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <ThemeProvider theme={theme}>
+          <MotionConfig reducedMotion="user">
+            <CssBaseline />
             <GlobalStyles
               styles={(theme) => ({
                 ':root': prismCssVariables(theme.palette.mode),
@@ -146,8 +138,11 @@ const App: React.FC = () => {
                   outlineOffset: 2,
                 },
                 body: {
-                  backgroundColor: prismPalette('dark').canvas,
-                  backgroundImage: 'radial-gradient(ellipse 60% 50% at 50% 35%, rgba(124,58,237,0.18), transparent 70%)',
+                  backgroundColor: prismPalette(theme.palette.mode).canvas,
+                  backgroundImage:
+                    theme.palette.mode === 'dark'
+                      ? 'radial-gradient(ellipse 60% 50% at 50% 35%, rgba(124,58,237,0.14), transparent 70%)'
+                      : 'none',
                   color: theme.palette.text.primary,
                 },
                 '::-webkit-scrollbar': { width: 8, height: 8 },
@@ -249,13 +244,19 @@ const App: React.FC = () => {
               </Routes>
               </DemoTrailProvider>
             </BrowserRouter>
-              </MotionConfig>
-            </ThemeProvider>
-          </ThemeModeProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </ErrorBoundary>
+          </MotionConfig>
+        </ThemeProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 };
+
+const App: React.FC = () => (
+  <ErrorBoundary>
+    <ThemeModeProvider>
+      <AppProviders />
+    </ThemeModeProvider>
+  </ErrorBoundary>
+);
 
 export default App;

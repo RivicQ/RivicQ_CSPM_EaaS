@@ -25,12 +25,15 @@ const DomainOpsStrip: React.FC = () => {
           component="button"
           type="button"
           onClick={() => nav(d.path)}
+          aria-label={`${d.title}: ${d.desc}`}
           sx={{
             ...dashboardDesign.panel,
             textAlign: 'left',
             cursor: 'pointer',
             p: 1,
             font: 'inherit',
+            color: 'var(--rvq-text)',
+            '&:focus-visible': { outline: '2px solid var(--rvq-accent)', outlineOffset: 2 },
             '&:hover': { borderColor: 'var(--rvq-border-strong)' },
           }}
         >
@@ -43,7 +46,7 @@ const DomainOpsStrip: React.FC = () => {
             {d.title.startsWith('Quantum') && <Psychology fontSize="small" color="primary" />}
             <Typography sx={{ fontWeight: 700, fontSize: '0.8125rem' }}>{d.title}</Typography>
           </Stack>
-          <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem', lineHeight: 1.4 }}>{d.desc}</Typography>
+          <Typography sx={{ color: 'var(--rvq-text-secondary)', fontSize: '0.75rem', lineHeight: 1.4 }}>{d.desc}</Typography>
         </Box>
       ))}
     </Box>

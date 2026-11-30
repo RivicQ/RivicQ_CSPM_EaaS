@@ -39,10 +39,34 @@ const ScanActivityTimeline: React.FC<ScanActivityTimelineProps> = ({ events, onS
           borderRadius: 1,
         }}
       />
+      {events.length === 0 && (
+        <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', pb: 1 }}>
+          No scans have been recorded in this workspace.
+        </Typography>
+      )}
       {events.map((evt) => {
         const cfg = statusConfig[evt.status];
         return (
-          <Box key={evt.id} onClick={() => onSelect?.(evt.id)} sx={{ position: 'relative', pb: 2, '&:last-child': { pb: 0 }, cursor: onSelect ? 'pointer' : 'default' }}>
+          <Box
+            key={evt.id}
+            component={onSelect ? 'button' : 'div'}
+            type={onSelect ? 'button' : undefined}
+            onClick={onSelect ? () => onSelect(evt.id) : undefined}
+            aria-label={onSelect ? `Inspect scan ${evt.target}, ${cfg?.label ?? evt.status}` : undefined}
+            sx={{
+              position: 'relative',
+              pb: 2,
+              width: '100%',
+              font: 'inherit',
+              color: 'var(--rvq-text)',
+              textAlign: 'left',
+              border: 0,
+              background: 'none',
+              '&:last-child': { pb: 0 },
+              cursor: onSelect ? 'pointer' : 'default',
+              '&:focus-visible': { outline: '2px solid var(--rvq-accent)', outlineOffset: 2 },
+            }}
+          >
             <Box
               sx={{
                 position: 'absolute',

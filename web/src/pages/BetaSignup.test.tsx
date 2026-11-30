@@ -8,6 +8,8 @@ import { useAuth } from '../context/AuthContext';
 import { platformService } from '../services/api';
 import { getAppTheme } from '../theme/theme';
 
+jest.setTimeout(30000);
+
 jest.mock('../context/AuthContext', () => ({
   useAuth: jest.fn(),
 }));

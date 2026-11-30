@@ -67,7 +67,9 @@ describe('Home dark nebula parity', () => {
     renderHome();
 
     expect(screen.queryByRole('button', { name: /switch to (dark|light) mode/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /try the labelled demo/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^launch interactive demo$/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^watch workflow demo$/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /try the labelled demo/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /try the live demo/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /use community/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /read the docs/i })).toBeInTheDocument();

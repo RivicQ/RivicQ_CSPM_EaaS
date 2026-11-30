@@ -45,7 +45,8 @@ import AuthChrome from '../components/brand/AuthChrome';
 import TrademarkNotice from '../components/TrademarkNotice';
 import PublicEngineNotice from '../components/brand/PublicEngineNotice';
 import { proBlueContainedButtonSx } from '../theme/designSystem';
-import { ARCHIFY_FONTS, nebulaCardSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
+import { ARCHIFY_FONTS, archifyEyebrowSx, nebulaCardSx, nebulaChipSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
+import { passwordPolicyError } from '../utils/passwordPolicy';
 
 interface AuthPageProps {
   defaultMode?: 'login' | 'register';
@@ -63,7 +64,8 @@ function passwordStrength(password: string): { score: number; label: string; col
     { label: 'Good', color: 'info' },
     { label: 'Strong', color: 'success' },
   ];
-  return { score, label: map[score]?.label ?? 'Weak', color: map[score]?.color ?? 'error' };
+  const bounded = Math.min(score, map.length - 1);
+  return { score: bounded, label: map[bounded].label, color: map[bounded].color };
 }
 
 const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
@@ -111,9 +113,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
   });
 
   const strength = React.useMemo(() => passwordStrength(form.password), [form.password]);
+  const passwordPolicyMessage = React.useMemo(
+    () => (mode === 'register' ? passwordPolicyError(form.password, form.email, form.organisation) : null),
+    [form.email, form.organisation, form.password, mode],
+  );
   const displayName = [form.firstName, form.lastName].filter(Boolean).join(' ').trim() || form.name.trim();
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const canSubmit = emailValid && form.password.length >= 8 &&
+  const passwordValid = mode === 'login' ? form.password.length > 0 : passwordPolicyMessage === null;
+  const canSubmit = emailValid && passwordValid &&
     (mode === 'login' || (displayName !== '' && form.password === form.confirm && form.acceptTerms));
 
   const editionLabel = edition === 'enterprise' ? 'Enterprise' : edition === 'professional' ? 'Professional' : 'Community';
@@ -251,22 +258,35 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
   return (
     <AuthChrome>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-        <Chip label={`${editionLabel} workspace`} variant="outlined" sx={{ fontWeight: 600, borderColor: 'rgba(255,255,255,0.22)', color: 'text.secondary' }} />
+        <Chip
+          label={`${editionLabel} workspace`}
+          variant="outlined"
+          sx={{ ...nebulaChipSx, color: 'var(--rvq-text-secondary)' }}
+        />
       </Box>
-        <Typography sx={{ fontSize: 12, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'text.secondary' }}>
+        <Typography sx={{ ...archifyEyebrowSx, fontSize: 12 }}>
           {mode === 'register' ? 'Create workspace' : 'Cryptographic security'}
         </Typography>
-        <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}>
+        <Typography
+          component="h1"
+          variant="h4"
+          sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}
+        >
           {mode === 'register' ? 'Stand up a workspace.' : 'Sign in to your workspace.'}
         </Typography>
         <PublicEngineNotice variant="auth" compact />
 
         <Grid container spacing={0}>
           <Grid item xs={12}>
-            <Card sx={{ ...nebulaCardSx, height: '100%' }} elevation={0}>
+            <Card component="section" aria-labelledby="auth-card-title" sx={{ ...nebulaCardSx, height: '100%' }} elevation={0}>
               <CardContent sx={{ p: { xs: 3, md: 4 } }}>
                 <Stack spacing={2} sx={{ mb: 3 }}>
-                  <Typography variant="h5" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.02em' }}>
+                  <Typography
+                    component="h2"
+                    id="auth-card-title"
+                    variant="h5"
+                    sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.02em' }}
+                  >
                     {title}
                   </Typography>
                   <Box
@@ -274,8 +294,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                       p: 2,
                       borderRadius: 1,
                       border: 1,
-                      borderColor: 'rgba(124,58,237,0.35)',
-                      bgcolor: 'rgba(124,58,237,0.12)',
+                      borderColor: 'var(--rvq-border)',
+                      bgcolor: 'var(--rvq-surface-raised)',
                       backdropFilter: 'none',
                     }}
                   >
@@ -310,14 +330,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
 
                 {confirmationSent && (
                   <Alert severity="success" sx={{ mb: 2 }}>
-                    <strong>Check your inbox.</strong> A confirmation link was sent to {confirmationSent.email}. Verify your
-                    email, then sign in to continue.
+                    <strong>Confirmation required.</strong> The identity provider handles confirmation for{' '}
+                    {confirmationSent.email}; this page does not send email. Verify the address, then sign in to continue.
                   </Alert>
                 )}
 
                 {!confirmationSent && (
                   <>
-                    <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: 'action.hover', border: 1, borderColor: 'divider' }}>
+                    <Box sx={{ mb: 2, p: 2, borderRadius: 2, bgcolor: 'var(--rvq-surface-raised)', border: 1, borderColor: 'var(--rvq-border)' }}>
                       <Typography variant="subtitle2" fontWeight={700}>
                         Current workspace
                       </Typography>
@@ -448,8 +468,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                 </InputAdornment>
                               ),
                             }}
-                            helperText={form.password && form.password.length < 8 ? 'Use at least 8 characters' : ' '}
-                            error={Boolean(form.password && form.password.length < 8)}
+                            helperText={
+                              form.password && passwordPolicyMessage
+                                ? passwordPolicyMessage
+                                : mode === 'register' && form.password
+                                  ? 'Meets the workspace password policy'
+                                  : ' '
+                            }
+                            error={Boolean(form.password && passwordPolicyMessage)}
                             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                             fullWidth
                             required

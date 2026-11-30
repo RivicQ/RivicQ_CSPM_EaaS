@@ -126,7 +126,7 @@ const QuickActionsGrid: React.FC<QuickActionsGridProps> = ({ actions, onNavigate
   <Box sx={{ mb: dashboardDesign.layout.sectionGap }}>
     {showHeader && (
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 1 }}>
-        <Typography sx={{ ...panelTitleSx, fontSize: '0.8125rem' }}>Quick Actions</Typography>
+        <Typography component="h2" sx={{ ...panelTitleSx, fontSize: '0.8125rem' }}>Quick Actions</Typography>
         <Typography sx={{ color: 'text.secondary', fontSize: '0.6875rem' }}>
           Jump to key workflows
         </Typography>

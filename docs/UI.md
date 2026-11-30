@@ -7,8 +7,8 @@ The RivicQ web console lives in `web/` (React 18 + TypeScript + MUI 5 + react-ro
 `web/src/App.tsx` drives the app shell:
 
 - **Code splitting**: pages load via `React.lazy` (`const Home = React.lazy(() => import('./pages/Home'));`) with Suspense fallback and error boundary — the dashboard shell stays interactive while heavy routes resolve.
-- **Providers**: `ThemeModeProvider` is locked to dark nebula for exact RivicQ/Archify theme parity; `QueryClientProvider` (staleTime 60_000ms, gcTime 5 minutes), `RouterProvider`, `AuthProvider`.
-- **Layout**: 64px black translucent `AppBar` with a hairline border, RivicQ mark, skip link, compact API status, and Archify console backdrop; `Container` maxWidth lg, boxed dashboard surfaces, `Footer` on marketing pages.
+- **Providers**: `ThemeModeProvider` owns dark/light mode (dark default, `rivicq.theme.mode` persistence, system preference on first visit); `QueryClientProvider` (staleTime 60_000ms, gcTime 5 minutes), `RouterProvider`, `AuthProvider`.
+- **Layout**: 64px translucent `AppBar` with a hairline border, RivicQ mark, skip link, compact API status, theme switcher, Archify console backdrop, grouped console navigation, and global `CompanyFooter` with `RivicQ GmbH i.G.`; `Container` maxWidth lg and boxed dashboard surfaces.
 - **Protected routes**: `RequireAuth` (redirects to `/login` with `state.from`), `RequireEnterprise` (404/upgrade screen when the edition is community), `RequireRole` for operator/admin pages (`web/src/components/RequireRole.tsx`).
 
 Route map (community edition unless noted):
@@ -29,6 +29,8 @@ Route map (community edition unless noted):
 | `/admin/*` | API keys, webhooks, audit, users | admin | enterprise |
 | `/enterprise/*` | SSO, compliance packs, cloud, quantum | admin/roles | enterprise |
 | `/graph` | RivicQ Graph (synthetic demo) | public/demo | separate fabric app |
+
+The authoritative console route set is `web/src/App.tsx`; the visible grouped navigation and command palette are defined in `web/src/ops/navigation.ts`. The Archify-inspired alignment inventory is recorded in [UX_REDESIGN_REPORT.md](UX_REDESIGN_REPORT.md).
 
 ## 2. Data flow
 
@@ -53,7 +55,7 @@ Route map (community edition unless noted):
 
 ## 4. Component inventory (top-level)
 
-`web/src/components/`: `AppBar.tsx`, `AuthRoute.tsx`, `CodeBlock.tsx`, `CopyBox.tsx`, `CustomPageLayout.tsx`, `EmptyState.tsx`, `Finder.tsx`, `FindingCard.tsx`, `FramedCodeView.tsx`, `LiveRebuildBanner.tsx`, `MarkdownRenderer.tsx`, `MetricsCard.tsx`, `MonacoModule.tsx` (Monaco editor lazy-load), `PieChartCard.tsx`, `Pill.tsx`, `ReadOnlyModal.tsx`, `RecentDatasets.tsx`, `RecentReports.tsx`, `ReportCard.tsx`, `RequireEnterprise.tsx`, `RequireRole.tsx`, `ScanControls.tsx`, `ScanResult.tsx`, `SearchInput.tsx`, `StatusChip.tsx`, `TableState.tsx`, `ThemeToggle.tsx`, `Toasts.tsx`, `VisualFilter.tsx`.
+`web/src/components/`: `AppBar.tsx`, `AuthRoute.tsx`, `CodeBlock.tsx`, `CompanyFooter.tsx`, `CopyBox.tsx`, `CustomPageLayout.tsx`, `EmptyState.tsx`, `Finder.tsx`, `FindingCard.tsx`, `FramedCodeView.tsx`, `LiveRebuildBanner.tsx`, `MarkdownRenderer.tsx`, `MetricsCard.tsx`, `MonacoModule.tsx` (Monaco editor lazy-load), `PieChartCard.tsx`, `Pill.tsx`, `ReadOnlyModal.tsx`, `RecentDatasets.tsx`, `RecentReports.tsx`, `ReportCard.tsx`, `RequireEnterprise.tsx`, `RequireRole.tsx`, `ScanControls.tsx`, `ScanResult.tsx`, `SearchInput.tsx`, `StatusChip.tsx`, `TableState.tsx`, `ThemeToggle.tsx`, `Toasts.tsx`, `TrademarkNotice.tsx`, `VisualFilter.tsx`.
 
 ## 5. States and errors
 
@@ -67,6 +69,6 @@ Route map (community edition unless noted):
 
 - No emojis in UI copy; pill/status icons from `@mui/icons-material` only (`docs/DESIGN_SYSTEM.md` design rule 1).
 - No certification claims in the UI — compliance pack badges say "mapping" language, not certified language.
-- Fonts: Inter + JetBrains Mono via `theme/typography.ts`; radii 8/12/16/9999; glow shadows reserved for the dark nebula theme.
+- Fonts: Inter + JetBrains Mono via `theme/typography.ts`; radii 8/12/16/9999; glow shadows reserved for the dark theme while light mode uses the same semantic tokens without glow.
 - Respect `prefers-reduced-motion` (framer-motion guards in `theme/dashboardDesign.ts`).
 - Every page keeps at most one H1 for heading hierarchy and accessibility.

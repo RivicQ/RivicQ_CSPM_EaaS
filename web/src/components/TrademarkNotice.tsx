@@ -3,7 +3,7 @@ import { Typography, TypographyProps } from '@mui/material';
 
 /** Product honesty line — not a certification and not a third-party brand. */
 export const PRODUCT_NOTICE_LINE =
-  'RivicQ GmbH · cryptographic security platform. Control mappings are not certifications.';
+  'RivicQ GmbH i.G. · cryptographic security platform. Control mappings are not certifications.';
 
 /** @deprecated Use PRODUCT_NOTICE_LINE */
 export const IBM_TRADEMARK_LINE = PRODUCT_NOTICE_LINE;

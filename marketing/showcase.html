@@ -61,7 +61,9 @@
         <li><a href="index.html#features">Platform</a></li>
         <li><a href="index.html#posture">Posture</a></li>
         <li><a href="index.html#compliance">Compliance</a></li>
-        <li><a href="showcase.html">Live Demo</a></li>
+        <li><a href="showcase.html">Static simulation</a></li>
+        <li><a href="#" data-platform-link data-platform-path="/demo">Interactive demo</a></li>
+        <li><a href="#" data-platform-link data-platform-path="/workflows">Workflow demo</a></li>
         <li><a href="index.html#cloud">Cloud</a></li>
         <li><a href="https://github.com/RivicQ/RivicQ_CSPM_EaaS">Open Source</a></li>
         <li><a href="../archify/site/reference.html">System reference</a></li>
@@ -69,8 +71,9 @@
         <li><a href="../animation.html">Animation</a></li>
       </ul>
       <div class="nav-actions">
+        <a href="#" class="btn btn-ghost" data-platform-link data-platform-path="/workflows">Workflow demo</a>
+        <a href="#" class="btn btn-primary" data-platform-link data-platform-path="/demo">Launch demo</a>
         <a href="#" class="btn btn-ghost" data-platform-link data-platform-path="/login">Sign In</a>
-        <a href="#" class="btn btn-primary" data-platform-link data-platform-path="/dashboard">Open Console</a>
       </div>
       <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation">
         <span></span><span></span><span></span>
@@ -82,7 +85,7 @@
     <div class="container showcase-header-inner">
       <div>
         <h1 class="showcase-title">Security posture overview</h1>
-        <p class="showcase-subtitle">Interactive demo — simulated cryptographic asset discovery and risk assessment</p>
+        <p class="showcase-subtitle">Static marketing simulation — no real data. <a href="#" data-platform-link data-platform-path="/demo">Launch the labelled interactive console demo</a> or <a href="#" data-platform-link data-platform-path="/workflows">watch the workflow demo</a>.</p>
       </div>
       <div class="scan-controls">
         <button class="scan-btn" id="scanBtn">
@@ -317,11 +320,13 @@
   <section class="cta-section">
     <div class="container">
       <div class="cta-card reveal">
-        <h2>This is a simulation. Ready for the real thing?</h2>
+        <h2>This is a static simulation. Ready to explore the labelled demo?</h2>
         <p>Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.</p>
-        <p>Connect your infrastructure and run a live CBOM scan in under 5 minutes.</p>
+        <p>Open the interactive console demo, or watch the workflow studio before connecting your own source tree.</p>
         <div class="cta-actions">
-          <a href="#" class="btn btn-primary btn-lg" data-platform-link data-platform-path="/register">Start Free Scan</a>
+          <a href="#" class="btn btn-primary btn-lg" data-platform-link data-platform-path="/demo">Launch interactive demo</a>
+          <a href="#" class="btn btn-secondary btn-lg" data-platform-link data-platform-path="/workflows">Watch workflow demo</a>
+          <a href="#" class="btn btn-secondary btn-lg" data-platform-link data-platform-path="/register">Start Free Scan</a>
           <a href="index.html" class="btn btn-secondary btn-lg">Back to Overview</a>
         </div>
       </div>
@@ -331,8 +336,12 @@
   <footer class="footer">
     <div class="container">
       <div class="footer-bottom" style="border: none; padding-top: 0;">
-        <span>&copy; 2026 RivicQ GmbH. Demo simulation — no real data.</span>
-        <span><a href="index.html" style="color: var(--rivicq-400);">← Back to product overview</a></span>
+        <span>&copy; 2026 RivicQ GmbH i.G. Static simulation — no real data.</span>
+        <span>
+          <a href="#" data-platform-link data-platform-path="/demo" style="color: var(--rivicq-400);">Interactive demo</a> ·
+          <a href="#" data-platform-link data-platform-path="/workflows" style="color: var(--rivicq-400);">Workflow demo</a> ·
+          <a href="index.html" style="color: var(--rivicq-400);">← Back to product overview</a>
+        </span>
       </div>
     </div>
   </footer>

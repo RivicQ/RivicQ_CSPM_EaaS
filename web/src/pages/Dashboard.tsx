@@ -371,30 +371,42 @@ const Dashboard: React.FC = () => {
             subtitle={`${timeRange === '7d' ? 'Last 7 days' : 'Last 12 weeks'} · hover for detail`}
             delay={1}
             action={
-              <ToggleButtonGroup size="small" value={timeRange} exclusive onChange={(_, v) => v && setTimeRange(v)}>
+              <ToggleButtonGroup size="small" aria-label="Posture trend range" value={timeRange} exclusive onChange={(_, v) => v && setTimeRange(v)}>
                 <ToggleButton value="7d" sx={{ fontSize: '0.7rem', py: 0.25, px: 1.25 }}>7D</ToggleButton>
                 <ToggleButton value="30d" sx={{ fontSize: '0.7rem', py: 0.25, px: 1.25 }}>30D</ToggleButton>
               </ToggleButtonGroup>
             }
           >
-            <PostureTrendChart
-              data={postureTrend}
-              baseline={80}
-              activeIndex={trendActiveIndex}
-              onActiveChange={setTrendActiveIndex}
-            />
+            {postureTrend.length ? (
+              <PostureTrendChart
+                data={postureTrend}
+                baseline={80}
+                activeIndex={trendActiveIndex}
+                onActiveChange={setTrendActiveIndex}
+              />
+            ) : (
+              <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', py: 1 }}>
+                No posture history available for this time range.
+              </Typography>
+            )}
           </DashboardPanel>
         </Grid>
         <Grid item xs={12} md={4}>
           <DashboardPanel title="Cloud Resources" subtitle="By provider · click to inspect accounts" delay={2}>
-            <CloudProviderBreakdown
-              data={providerData}
-              selected={selectedProvider}
-              onSelect={(name) => {
-                setSelectedProvider(name);
-                if (name) openDrill('provider', `${name} posture`, { provider: name, subtitle: 'Findings on simulated assets in this provider' });
-              }}
-            />
+            {providerData.length ? (
+              <CloudProviderBreakdown
+                data={providerData}
+                selected={selectedProvider}
+                onSelect={(name) => {
+                  setSelectedProvider(name);
+                  if (name) openDrill('provider', `${name} posture`, { provider: name, subtitle: 'Findings on simulated assets in this provider' });
+                }}
+              />
+            ) : (
+              <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', py: 1 }}>
+                No cloud resources reported by the connected inventory API.
+              </Typography>
+            )}
           </DashboardPanel>
         </Grid>
       </Grid>
@@ -406,7 +418,7 @@ const Dashboard: React.FC = () => {
             subtitle="Finding density by day · click cells for detail"
             delay={1}
             action={
-              <ToggleButtonGroup size="small" value={timeRange} exclusive onChange={(_, v) => { if (v) { setTimeRange(v); setSelectedHeatmapCell(null); } }}>
+              <ToggleButtonGroup size="small" aria-label="Risk heatmap range" value={timeRange} exclusive onChange={(_, v) => { if (v) { setTimeRange(v); setSelectedHeatmapCell(null); } }}>
                 <ToggleButton value="7d" sx={{ fontSize: '0.7rem', py: 0.25, px: 1.25 }}>7D</ToggleButton>
                 <ToggleButton value="30d" sx={{ fontSize: '0.7rem', py: 0.25, px: 1.25 }}>30D</ToggleButton>
               </ToggleButtonGroup>
@@ -430,14 +442,19 @@ const Dashboard: React.FC = () => {
             title="Algorithm Distribution"
             subtitle="CBOM inventory · click bars to highlight"
             delay={2}
-            action={<Chip size="small" icon={<Security sx={{ fontSize: 14 }} />} label="CBOM" variant="outlined" sx={{ ...dashboardDesign.chip, height: 24 }}
- />}
+            action={<Chip size="small" icon={<Security sx={{ fontSize: 14 }} />} label="CBOM" variant="outlined" sx={{ ...dashboardDesign.chip, height: 24 }} />}
           >
-            <AlgorithmDistributionChart
-              data={algorithmData}
-              selected={selectedAlgorithm}
-              onSelect={setSelectedAlgorithm}
-            />
+            {algorithmData.length ? (
+              <AlgorithmDistributionChart
+                data={algorithmData}
+                selected={selectedAlgorithm}
+                onSelect={setSelectedAlgorithm}
+              />
+            ) : (
+              <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', py: 1 }}>
+                No algorithm distribution in the current CBOM inventory.
+              </Typography>
+            )}
           </DashboardPanel>
         </Grid>
       </Grid>
@@ -445,43 +462,51 @@ const Dashboard: React.FC = () => {
       <Grid container spacing={dashboardDesign.layout.gridSpacing} sx={{ mb: dashboardDesign.layout.sectionGap }}>
         <Grid item xs={12} md={6}>
           <DashboardPanel title="Risk Distribution" subtitle={`${riskTotal} assets classified`} delay={3}>
-            <Box sx={{ height: { xs: 200, md: 240 }, position: 'relative', minWidth: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={riskData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={62}
-                    outerRadius={96}
-                    paddingAngle={3}
-                    stroke="none"
-                    onClick={(entry: any) => openDrill('risk', `${entry?.name || 'Risk'} assets`, { subtitle: 'Asset risk scores are calculated from CVE, exposure, IAM, misconfig, and KEV flags.' })}
-                  >
-                    {riskData.map((_, index) => (
-                      <Cell key={`risk-${index}`} fill={dashboardDesign.severity.palette[index]} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<ChartTooltipContent />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <Box sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-                <Typography sx={{ ...metricValueSx, fontSize: '1.5rem' }}>{riskTotal}</Typography>
-                <Typography sx={{ fontSize: '0.6875rem', color: 'text.secondary', fontWeight: 600 }}>Assets</Typography>
-              </Box>
-            </Box>
-            <Grid container spacing={1.5} sx={{ mt: 1 }}>
-              {riskData.map((entry, i) => (
-                <Grid item xs={6} sm={3} key={entry.name}>
-                  <Box sx={{ textAlign: 'center', p: 1, borderRadius: `${dashboardDesign.radius.sm}px`, bgcolor: `${dashboardDesign.severity.palette[i]}10`, border: 1, borderColor: `${dashboardDesign.severity.palette[i]}22` }}>
-                    <Typography sx={{ ...metricValueSx, fontSize: '1.125rem', color: dashboardDesign.severity.palette[i] }}>{entry.value}</Typography>
-                    <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{entry.name}</Typography>
+            {riskTotal === 0 ? (
+              <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', py: 1 }}>
+                No classified assets in the current inventory.
+              </Typography>
+            ) : (
+              <>
+                <Box sx={{ height: { xs: 200, md: 240 }, position: 'relative', minWidth: 0 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={riskData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={62}
+                        outerRadius={96}
+                        paddingAngle={3}
+                        stroke="none"
+                        onClick={(entry: any) => openDrill('risk', `${entry?.name || 'Risk'} assets`, { subtitle: 'Asset risk scores are calculated from CVE, exposure, IAM, misconfig, and KEV flags.' })}
+                      >
+                        {riskData.map((_, index) => (
+                          <Cell key={`risk-${index}`} fill={dashboardDesign.severity.palette[index]} />
+                        ))}
+                      </Pie>
+                      <Tooltip content={<ChartTooltipContent />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <Box sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                    <Typography sx={{ ...metricValueSx, fontSize: '1.5rem' }}>{riskTotal}</Typography>
+                    <Typography sx={{ fontSize: '0.6875rem', color: 'var(--rvq-text-secondary)', fontWeight: 600 }}>Assets</Typography>
                   </Box>
+                </Box>
+                <Grid container spacing={1.5} sx={{ mt: 1 }}>
+                  {riskData.map((entry, i) => (
+                    <Grid item xs={6} sm={3} key={entry.name}>
+                      <Box sx={{ textAlign: 'center', p: 1, borderRadius: `${dashboardDesign.radius.sm}px`, bgcolor: `${dashboardDesign.severity.palette[i]}10`, border: 1, borderColor: `${dashboardDesign.severity.palette[i]}22` }}>
+                        <Typography sx={{ ...metricValueSx, fontSize: '1.125rem', color: dashboardDesign.severity.palette[i] }}>{entry.value}</Typography>
+                        <Typography sx={{ fontSize: '0.625rem', color: 'var(--rvq-text-secondary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{entry.name}</Typography>
+                      </Box>
+                    </Grid>
+                  ))}
                 </Grid>
-              ))}
-            </Grid>
+              </>
+            )}
           </DashboardPanel>
         </Grid>
         <Grid item xs={12} md={6}>
@@ -492,6 +517,11 @@ const Dashboard: React.FC = () => {
             action={<ProvenanceChip kind={model.dataMode} />}
           >
             <Box sx={{ maxHeight: dashboardDesign.layout.feedMaxHeight, overflowY: 'auto', overflowX: 'hidden', pr: 0.5 }}>
+              {feed.length === 0 && (
+                <Typography sx={{ fontSize: '0.8125rem', color: 'var(--rvq-text-secondary)', py: 1 }}>
+                  No posture events from the connected API.
+                </Typography>
+              )}
               {feed.map((evt: any, i: number) => (
                 <SecurityFeedItem
                   key={evt.findingId || i}
@@ -520,8 +550,7 @@ const Dashboard: React.FC = () => {
             title="Compliance Frameworks"
             subtitle={complianceAvg ? `Calculated average ${complianceAvg}% · click a framework` : 'Regulatory alignment overview'}
             delay={6}
-            action={<Chip size="small" label={`${complianceFrameworks.length} active`} variant="outlined" sx={{ ...dashboardDesign.chip, height: 24 }}
- />}
+            action={<Chip size="small" label={`${complianceFrameworks.length} active`} variant="outlined" sx={{ ...dashboardDesign.chip, height: 24 }} />}
           >
             <ComplianceScoreGrid
               frameworks={complianceFrameworks}
