@@ -1,7 +1,7 @@
 # Archify-inspired UI/UX alignment report
 
-Date: 2026-11-23  
-Branch: `feat/archify-parity-auth-workflows-beta-ux`  
+Date: 2026-11-23
+Branch: `feat/archify-parity-auth-workflows-beta-ux`
 Scope: `web/` public site, console shell, dashboard, CBOM/findings, architecture/workflow surfaces, auth/onboarding/billing surfaces, shared theme/tokens, and documentation.
 
 ## 1. Objective and boundaries

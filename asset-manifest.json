@@ -1,9 +1,9 @@
 {
   "files": {
-    "main.js": "/RivicQ_CSPM_EaaS/static/js/main.aa452c43.js",
+    "main.js": "/RivicQ_CSPM_EaaS/static/js/main.a7750656.js",
     "static/js/9749.b4853f65.chunk.js": "/RivicQ_CSPM_EaaS/static/js/9749.b4853f65.chunk.js",
-    "static/js/5583.064f1c39.chunk.js": "/RivicQ_CSPM_EaaS/static/js/5583.064f1c39.chunk.js",
-    "static/js/3825.c8ee99df.chunk.js": "/RivicQ_CSPM_EaaS/static/js/3825.c8ee99df.chunk.js",
+    "static/js/5583.61ef9a1f.chunk.js": "/RivicQ_CSPM_EaaS/static/js/5583.61ef9a1f.chunk.js",
+    "static/js/3825.e9e629f8.chunk.js": "/RivicQ_CSPM_EaaS/static/js/3825.e9e629f8.chunk.js",
     "static/js/1236.41b686ff.chunk.js": "/RivicQ_CSPM_EaaS/static/js/1236.41b686ff.chunk.js",
     "static/js/9246.bdfa9177.chunk.js": "/RivicQ_CSPM_EaaS/static/js/9246.bdfa9177.chunk.js",
     "static/js/566.31444f96.chunk.js": "/RivicQ_CSPM_EaaS/static/js/566.31444f96.chunk.js",
@@ -80,13 +80,13 @@
     "static/js/7777.cf948b65.chunk.js": "/RivicQ_CSPM_EaaS/static/js/7777.cf948b65.chunk.js",
     "static/js/2523.4526b8fa.chunk.js": "/RivicQ_CSPM_EaaS/static/js/2523.4526b8fa.chunk.js",
     "static/js/9425.af3120f1.chunk.js": "/RivicQ_CSPM_EaaS/static/js/9425.af3120f1.chunk.js",
-    "static/js/2617.506aaabc.chunk.js": "/RivicQ_CSPM_EaaS/static/js/2617.506aaabc.chunk.js",
+    "static/js/4130.4eabeeb7.chunk.js": "/RivicQ_CSPM_EaaS/static/js/4130.4eabeeb7.chunk.js",
     "static/js/9737.e87c4b2a.chunk.js": "/RivicQ_CSPM_EaaS/static/js/9737.e87c4b2a.chunk.js",
     "static/js/7666.391b55b9.chunk.js": "/RivicQ_CSPM_EaaS/static/js/7666.391b55b9.chunk.js",
     "static/media/rivicq-mark.svg": "/RivicQ_CSPM_EaaS/static/media/rivicq-mark.f330b027e4d0b2c3ba541ca713cc6288.svg",
     "index.html": "/RivicQ_CSPM_EaaS/index.html"
   },
   "entrypoints": [
-    "static/js/main.aa452c43.js"
+    "static/js/main.a7750656.js"
   ]
 }

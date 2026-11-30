@@ -68,6 +68,18 @@ UI colors follow the **Security Cloud** nebula ledger (`#000000` canvas, `#0A0A0
 - [Optional scanners](INTEGRATIONS.md) — Syft, Trivy, Grype, Gitleaks, OSV on PATH
 - [Rollback Runbook](ROLLBACK_RUNBOOK.md)
 
+## Engineering and product modernization
+
+- [Comprehensive repository audit](engineering/COMPREHENSIVE_REPOSITORY_AUDIT.md)
+- [Security audit](engineering/SECURITY_AUDIT.md)
+- [Reliability audit](engineering/RELIABILITY_AUDIT.md)
+- [UX audit](engineering/UX_AUDIT.md)
+- [Scanner validation](engineering/SCANNER_VALIDATION.md)
+- [Implementation plan](engineering/IMPLEMENTATION_PLAN.md)
+- [Final engineering report](engineering/FINAL_ENGINEERING_REPORT.md)
+- [Remaining backlog](engineering/REMAINING_BACKLOG.md)
+- [Beta readiness](product/BETA_READINESS.md)
+
 ## Partners (Infineon / G+D)
 
 One vendor-neutral platform; Infineon and G+D are domain profiles, not forks.

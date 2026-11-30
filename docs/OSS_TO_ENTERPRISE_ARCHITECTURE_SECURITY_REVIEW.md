@@ -1,7 +1,7 @@
 # OSS-to-Enterprise System Architecture and Security Review
 
-Date: 2026-11-23  
-Scope: `/Users/re1/re1/CSPM` — CSPM + standalone EaaS, including frontend, Go services, CLI, CI/CD, deployment manifests, docs, and configuration surfaces.  
+Date: 2026-11-23
+Scope: `/Users/re1/re1/CSPM` — CSPM + standalone EaaS, including frontend, Go services, CLI, CI/CD, deployment manifests, docs, and configuration surfaces.
 Method: source/docs review, static security review, deployment/config review, and local tool-assisted checks. No runtime exploitation and no production infrastructure review.
 
 ## Verdict
