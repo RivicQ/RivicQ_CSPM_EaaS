@@ -3,11 +3,13 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
 
 	_ "github.com/lib/pq"
+	"github.com/rivic-q/cryptobom-saas/internal/config"
 	"github.com/sirupsen/logrus"
 )
 
@@ -47,12 +49,24 @@ func New(logger *logrus.Logger) (*DB, error) {
 		if password == "" {
 			return nil, fmt.Errorf("CRYPTOBOM_DB_PASSWORD is not set (refusing to fall back to a default database password)")
 		}
-		sslmode := envOrDefault("CRYPTOBOM_DB_SSLMODE", "disable")
+		defaultSSLMode := "disable"
+		if config.IsProductionEnv() {
+			defaultSSLMode = "require"
+		}
+		sslmode := envOrDefault("CRYPTOBOM_DB_SSLMODE", defaultSSLMode)
 
 		dsn = fmt.Sprintf(
 			"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
 			host, port, user, password, dbname, sslmode,
 		)
+	}
+
+	if config.IsProductionEnv() {
+		switch dsnSSLMode(dsn) {
+		case "require", "verify-ca", "verify-full":
+		default:
+			return nil, fmt.Errorf("production database connections must set sslmode=require, verify-ca, or verify-full")
+		}
 	}
 
 	db, err := sql.Open("postgres", dsn)
@@ -106,6 +120,22 @@ func RunMigrations(db *DB) error {
 		return nil
 	}
 	return ApplyMigrations(db.DB, db.logger, coreMigrations())
+}
+
+func dsnSSLMode(dsn string) string {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return ""
+		}
+		return strings.ToLower(strings.TrimSpace(u.Query().Get("sslmode")))
+	}
+	for _, field := range strings.Fields(dsn) {
+		if strings.HasPrefix(field, "sslmode=") {
+			return strings.ToLower(strings.TrimSpace(strings.TrimPrefix(field, "sslmode=")))
+		}
+	}
+	return ""
 }
 
 func envOrDefault(key, def string) string {

@@ -46,8 +46,7 @@ func NewStubPayments() *StubPayments {
 }
 
 func (s *StubPayments) Configured() bool {
-	return strings.TrimSpace(os.Getenv("RIVICQ_PAYMENTS_WEBHOOK_SECRET")) != "" ||
-		strings.TrimSpace(os.Getenv("STRIPE_SECRET_KEY")) != ""
+	return strings.TrimSpace(s.secret) != ""
 }
 
 func (s *StubPayments) Provider() string {
@@ -77,13 +76,14 @@ func (s *StubPayments) HandleWebhook(eventID, signature string, body []byte) (ma
 	if !s.Configured() {
 		return nil, errPaymentNotLive
 	}
-	if s.secret != "" {
-		mac := hmac.New(sha256.New, []byte(s.secret))
-		_, _ = mac.Write(body)
-		expect := hex.EncodeToString(mac.Sum(nil))
-		if !hmac.Equal([]byte(strings.ToLower(strings.TrimSpace(signature))), []byte(strings.ToLower(expect))) {
-			return nil, errBadSignature
-		}
+	if strings.TrimSpace(s.secret) == "" {
+		return nil, errBadSignature
+	}
+	mac := hmac.New(sha256.New, []byte(s.secret))
+	_, _ = mac.Write(body)
+	expect := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(strings.ToLower(strings.TrimSpace(signature))), []byte(strings.ToLower(expect))) {
+		return nil, errBadSignature
 	}
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" {

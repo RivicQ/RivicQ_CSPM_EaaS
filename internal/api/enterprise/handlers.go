@@ -651,7 +651,10 @@ func listSSOProviders(db *database.DB, logger *logrus.Logger, cfg *config.Enterp
 
 func configureSAMLIntegration(db *database.DB, logger *logrus.Logger, cfg *config.EnterpriseConfig) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tenantID := tenantIDFor(c)
+		tenantID, ok := mutatingTenantIDFor(c)
+		if !ok {
+			return
+		}
 		var req struct {
 			IDPMetadata string `json:"idp_metadata"`
 			EntityID    string `json:"entity_id"`
@@ -688,7 +691,10 @@ func configureSAMLIntegration(db *database.DB, logger *logrus.Logger, cfg *confi
 
 func configureLDAPIntegration(db *database.DB, logger *logrus.Logger, cfg *config.EnterpriseConfig) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tenantID := tenantIDFor(c)
+		tenantID, ok := mutatingTenantIDFor(c)
+		if !ok {
+			return
+		}
 		var req struct {
 			ServerURL string `json:"server_url"`
 			BindDN    string `json:"bind_dn"`

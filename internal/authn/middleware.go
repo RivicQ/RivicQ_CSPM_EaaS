@@ -2,7 +2,6 @@ package authn
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rivic-q/cryptobom-saas/internal/auth"
@@ -24,10 +23,7 @@ const (
 // the account is disabled.
 func (s *Service) AuthenticateMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		raw := bearerToken(c.GetHeader("Authorization"))
-		if raw == "" {
-			raw = strings.TrimSpace(c.Query("access_token"))
-		}
+		raw := requestToken(c, auth.APIPrefix)
 		if raw == "" {
 			s.abortUnauthorized(c, "authentication required")
 			return

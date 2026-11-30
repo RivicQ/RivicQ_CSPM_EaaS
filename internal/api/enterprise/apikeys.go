@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -104,8 +105,20 @@ func (m *APIKeyManager) CreateKey(c *gin.Context) {
 		return
 	}
 
-	if req.Role == "" {
-		req.Role = "viewer"
+	name, err := validateAPIKeyName(req.Name)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	role, err := normalizeAPIKeyRole(req.Role)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	scopes, err := validateAPIKeyScopes(req.Scopes)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	rawKey := generateAPIKey()
@@ -113,10 +126,10 @@ func (m *APIKeyManager) CreateKey(c *gin.Context) {
 	keyPrefix := rawKey[:8]
 
 	id := uuid.New().String()
-	_, err := m.db.Exec(`
+	_, err = m.db.Exec(`
 		INSERT INTO api_keys (id, tenant_id, name, key_prefix, key_hash, role, scopes, expires_at, status)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
-	`, id, tenantID, req.Name, keyPrefix, keyHash, req.Role, strings.Join(req.Scopes, ","), req.ExpiresAt)
+	`, id, tenantID, name, keyPrefix, keyHash, role, strings.Join(scopes, ","), req.ExpiresAt)
 	if err != nil {
 		m.logger.Error("Failed to create API key: ", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create API key"})
@@ -125,8 +138,10 @@ func (m *APIKeyManager) CreateKey(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, gin.H{
 		"id":         id,
-		"name":       req.Name,
+		"name":       name,
 		"key_prefix": keyPrefix,
+		"role":       role,
+		"scopes":     scopes,
 		"api_key":    rawKey,
 		"message":    "Save this API key now — it will not be shown again",
 	})
@@ -141,9 +156,14 @@ func (m *APIKeyManager) RevokeKey(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	_, err := m.db.Exec(`UPDATE api_keys SET status = 'revoked' WHERE id = $1 AND tenant_id = $2`, id, tenantID)
+	res, err := m.db.Exec(`UPDATE api_keys SET status = 'revoked' WHERE id = $1 AND tenant_id = $2`, id, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to revoke key"})
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "API key not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "API key revoked"})
@@ -168,12 +188,45 @@ func (m *APIKeyManager) UpdateKey(c *gin.Context) {
 		return
 	}
 
-	_, err := m.db.Exec(`
+	name := ""
+	if strings.TrimSpace(req.Name) != "" {
+		validated, err := validateAPIKeyName(req.Name)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		name = validated
+	}
+	role := ""
+	if strings.TrimSpace(req.Role) != "" {
+		validated, err := normalizeAPIKeyRole(req.Role)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		role = validated
+	}
+	scopes := ""
+	if len(req.Scopes) > 0 {
+		validated, err := validateAPIKeyScopes(req.Scopes)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		scopes = strings.Join(validated, ",")
+	}
+
+	res, err := m.db.Exec(`
 		UPDATE api_keys SET name = COALESCE(NULLIF($1,''), name), role = COALESCE(NULLIF($2,''), role),
 		scopes = COALESCE(NULLIF($3,''), scopes) WHERE id = $4 AND tenant_id = $5
-	`, req.Name, req.Role, strings.Join(req.Scopes, ","), id, tenantID)
+	`, name, role, scopes, id, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update key"})
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "API key not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "API key updated"})
@@ -193,6 +246,10 @@ func (m *APIKeyManager) APIKeyAuthMiddleware() gin.HandlerFunc {
 		}
 
 		rawKey := strings.TrimPrefix(authHeader, "Bearer ")
+		if len(rawKey) < 8 {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid API key"})
+			return
+		}
 		keyHash := hashAPIKey(rawKey)
 		keyPrefix := rawKey[:8]
 
@@ -215,9 +272,11 @@ func (m *APIKeyManager) APIKeyAuthMiddleware() gin.HandlerFunc {
 
 		_, _ = m.db.Exec(`UPDATE api_keys SET last_used_at = NOW() WHERE id = $1`, k.ID)
 
+		role := auth.NormalizeRole(k.Role)
 		c.Set("tenant_id", k.TenantID)
 		c.Set("user_id", k.ID)
-		c.Set("role", k.Role)
+		c.Set("role", role)
+		c.Set("permissions", auth.PermissionsForRole(role))
 		c.Set("auth_method", "api_key")
 		c.Next()
 	}
@@ -255,4 +314,63 @@ func AuthenticateFromContext(c *gin.Context) (tenantID, userID, role string, isA
 	role = c.GetString("role")
 	isAPIKey = c.GetString("auth_method") == "api_key"
 	return
+}
+
+func validateAPIKeyName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return "", fmt.Errorf("API key name is required")
+	}
+	if len(name) > 128 {
+		return "", fmt.Errorf("API key name is too long")
+	}
+	if strings.ContainsAny(name, "\r\n\t") {
+		return "", fmt.Errorf("API key name contains control characters")
+	}
+	return name, nil
+}
+
+func normalizeAPIKeyRole(raw string) (string, error) {
+	role := strings.ToLower(strings.TrimSpace(raw))
+	if role == "" {
+		return auth.RoleViewer, nil
+	}
+	switch role {
+	case auth.RoleViewer, auth.RoleAnalyst, auth.RoleOperator, auth.RoleAdmin:
+		return role, nil
+	default:
+		return "", fmt.Errorf("invalid API key role")
+	}
+}
+
+func validateAPIKeyScopes(scopes []string) ([]string, error) {
+	if len(scopes) > 32 {
+		return nil, fmt.Errorf("too many API key scopes")
+	}
+	seen := make(map[string]bool, len(scopes))
+	out := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		scope = strings.ToLower(strings.TrimSpace(scope))
+		if scope == "" {
+			continue
+		}
+		if len(scope) > 64 {
+			return nil, fmt.Errorf("API key scope is too long")
+		}
+		for _, r := range scope {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				continue
+			}
+			if r == ':' || r == '.' || r == '_' || r == '-' || r == '*' {
+				continue
+			}
+			return nil, fmt.Errorf("API key scope %q is invalid", scope)
+		}
+		if seen[scope] {
+			continue
+		}
+		seen[scope] = true
+		out = append(out, scope)
+	}
+	return out, nil
 }

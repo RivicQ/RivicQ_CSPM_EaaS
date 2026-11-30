@@ -30,6 +30,7 @@ func Setup(router *gin.Engine, editionCfg *edition.Config, logger *logrus.Logger
 	}
 
 	router.Use(RequestID())
+	router.Use(BodyLimit(DefaultMaxBodyBytes))
 	router.Use(SecurityHeaders())
 	router.Use(Audit(logger, db))
 	router.Use(RateLimit(editionCfg.Features.APIRateLimit))

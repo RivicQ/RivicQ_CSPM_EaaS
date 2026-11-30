@@ -2,18 +2,28 @@ package enterprise
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/rivic-q/cryptobom-saas/internal/auth"
+	"github.com/rivic-q/cryptobom-saas/internal/config"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
+	"github.com/rivic-q/cryptobom-saas/internal/discovery"
 	"github.com/sirupsen/logrus"
 )
 
@@ -24,10 +34,17 @@ type WebhookManager struct {
 }
 
 func NewWebhookManager(db *database.EnterpriseDB, logger *logrus.Logger) *WebhookManager {
+	policy := webhookTargetPolicy()
 	return &WebhookManager{
 		db:     db,
 		logger: logger,
-		client: &http.Client{Timeout: 10 * time.Second},
+		client: &http.Client{
+			Timeout:   10 * time.Second,
+			Transport: policy.SafeTransport(false),
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 }
 
@@ -104,14 +121,40 @@ func (w *WebhookManager) CreateWebhook(c *gin.Context) {
 		return
 	}
 
-	id := uuid.New().String()
-	secret := uuid.New().String()
-	eventsJSON, _ := json.Marshal(req.Events)
+	name, err := validateWebhookName(req.Name)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	targetURL, err := validateWebhookURL(req.URL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	events, err := validateWebhookEvents(req.Events)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	secret, err := newWebhookSecret()
+	if err != nil {
+		w.logger.Error("Failed to generate webhook secret: ", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create webhook"})
+		return
+	}
+	storedSecret, err := sealWebhookSecret(secret)
+	if err != nil {
+		w.logger.Error("Failed to protect webhook secret: ", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Webhook secret protection is not configured"})
+		return
+	}
+	eventsJSON, _ := json.Marshal(events)
 
-	_, err := w.db.Exec(`
+	id := uuid.New().String()
+	_, err = w.db.Exec(`
 		INSERT INTO webhooks (id, tenant_id, name, url, secret, events, status)
 		VALUES ($1, $2, $3, $4, $5, $6, 'active')
-	`, id, tenantID, req.Name, req.URL, secret, string(eventsJSON))
+	`, id, tenantID, name, targetURL, storedSecret, string(eventsJSON))
 	if err != nil {
 		w.logger.Error("Failed to create webhook: ", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create webhook"})
@@ -120,9 +163,9 @@ func (w *WebhookManager) CreateWebhook(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, gin.H{
 		"id":      id,
-		"name":    req.Name,
-		"url":     req.URL,
-		"events":  req.Events,
+		"name":    name,
+		"url":     targetURL,
+		"events":  events,
 		"secret":  secret,
 		"status":  "active",
 		"message": "Save the secret for webhook signature verification",
@@ -148,13 +191,46 @@ func (w *WebhookManager) UpdateWebhook(c *gin.Context) {
 		return
 	}
 
-	eventsJSON, _ := json.Marshal(req.Events)
-	_, err := w.db.Exec(`
+	name := ""
+	if strings.TrimSpace(req.Name) != "" {
+		validated, err := validateWebhookName(req.Name)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		name = validated
+	}
+	targetURL := ""
+	if strings.TrimSpace(req.URL) != "" {
+		validated, err := validateWebhookURL(req.URL)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		targetURL = validated
+	}
+	eventsJSON := ""
+	if len(req.Events) > 0 {
+		events, err := validateWebhookEvents(req.Events)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		raw, _ := json.Marshal(events)
+		eventsJSON = string(raw)
+	}
+
+	res, err := w.db.Exec(`
 		UPDATE webhooks SET name = COALESCE(NULLIF($1,''), name), url = COALESCE(NULLIF($2,''), url),
 		events = COALESCE(NULLIF($3,''), events::text) WHERE id = $4 AND tenant_id = $5
-	`, req.Name, req.URL, string(eventsJSON), id, tenantID)
+	`, name, targetURL, eventsJSON, id, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update webhook"})
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Webhook not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Webhook updated"})
@@ -169,9 +245,14 @@ func (w *WebhookManager) DeleteWebhook(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	_, err := w.db.Exec(`DELETE FROM webhooks WHERE id = $1 AND tenant_id = $2`, id, tenantID)
+	res, err := w.db.Exec(`DELETE FROM webhooks WHERE id = $1 AND tenant_id = $2`, id, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete webhook"})
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Webhook not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Webhook deleted"})
@@ -288,17 +369,27 @@ func (w *WebhookManager) DispatchEvent(tenantID, eventType string, data interfac
 }
 
 func (w *WebhookManager) deliver(wh Webhook, eventType string, payload interface{}) error {
+	targetURL, err := validateWebhookURL(wh.URL)
+	if err != nil {
+		w.recordDelivery(wh.ID, eventType, "failed", 0, err.Error())
+		return err
+	}
+	secret, err := openWebhookSecret(wh.Secret)
+	if err != nil {
+		w.recordDelivery(wh.ID, eventType, "failed", 0, err.Error())
+		return err
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	req, err := http.NewRequest("POST", wh.URL, bytes.NewReader(body))
+	req, err := http.NewRequest("POST", targetURL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	sig := computeHMAC(wh.Secret, body)
+	sig := computeHMAC(secret, body)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-CryptoBOM-Signature", "sha256="+sig)
 	req.Header.Set("X-CryptoBOM-Event", eventType)
@@ -317,7 +408,7 @@ func (w *WebhookManager) deliver(wh Webhook, eventType string, payload interface
 	}
 
 	var respBuf bytes.Buffer
-	_, _ = respBuf.ReadFrom(resp.Body)
+	_, _ = io.Copy(&respBuf, io.LimitReader(resp.Body, 8<<10))
 	respBody := respBuf.String()
 	if len(respBody) > 1000 {
 		respBody = respBody[:1000]
@@ -341,4 +432,179 @@ func computeHMAC(secret string, data []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(data)
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func validateWebhookName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return "", fmt.Errorf("webhook name is required")
+	}
+	if len(name) > 128 {
+		return "", fmt.Errorf("webhook name is too long")
+	}
+	if strings.ContainsAny(name, "\r\n\t") {
+		return "", fmt.Errorf("webhook name contains control characters")
+	}
+	return name, nil
+}
+
+func validateWebhookURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 2048 {
+		return "", fmt.Errorf("webhook URL is required and must be at most 2048 characters")
+	}
+	if strings.ContainsAny(raw, "\r\n\t") {
+		return "", fmt.Errorf("webhook URL contains control characters")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("webhook URL is invalid")
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return "", fmt.Errorf("webhook URL must use http or https")
+	}
+	if u.Hostname() == "" {
+		return "", fmt.Errorf("webhook URL host is required")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("webhook URL must not include credentials")
+	}
+	if err := webhookTargetPolicy().ValidateTarget(u.Host); err != nil {
+		return "", fmt.Errorf("webhook URL target is not permitted: %w", err)
+	}
+	return u.String(), nil
+}
+
+func validateWebhookEvents(events []string) ([]string, error) {
+	if len(events) == 0 {
+		return nil, fmt.Errorf("at least one webhook event is required")
+	}
+	if len(events) > 25 {
+		return nil, fmt.Errorf("too many webhook events")
+	}
+	seen := make(map[string]bool, len(events))
+	out := make([]string, 0, len(events))
+	for _, event := range events {
+		event = strings.ToLower(strings.TrimSpace(event))
+		if event == "" || len(event) > 80 || !validWebhookEvent(event) {
+			return nil, fmt.Errorf("webhook event %q is invalid", event)
+		}
+		if seen[event] {
+			continue
+		}
+		seen[event] = true
+		out = append(out, event)
+	}
+	return out, nil
+}
+
+func validWebhookEvent(event string) bool {
+	for _, r := range event {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			continue
+		}
+		if r == '.' || r == '_' || r == '-' || r == ':' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func newWebhookSecret() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := cryptorand.Read(raw); err != nil {
+		return "", err
+	}
+	return "whsec_" + hex.EncodeToString(raw), nil
+}
+
+const webhookSecretPrefix = "enc:v1:"
+
+var webhookSecretAAD = []byte("rivicq-webhook-secret-v1")
+
+func webhookEncryptionKey() ([]byte, error) {
+	raw := strings.TrimSpace(os.Getenv("RIVICQ_WEBHOOK_ENCRYPTION_KEY"))
+	if raw == "" {
+		return nil, nil
+	}
+	if key, err := base64.StdEncoding.DecodeString(raw); err == nil && len(key) == 32 {
+		return key, nil
+	}
+	if key, err := base64.RawStdEncoding.DecodeString(raw); err == nil && len(key) == 32 {
+		return key, nil
+	}
+	if key, err := hex.DecodeString(raw); err == nil && len(key) == 32 {
+		return key, nil
+	}
+	return nil, fmt.Errorf("RIVICQ_WEBHOOK_ENCRYPTION_KEY must be 32 bytes encoded as base64 or hex")
+}
+
+func sealWebhookSecret(secret string) (string, error) {
+	key, err := webhookEncryptionKey()
+	if err != nil {
+		return "", err
+	}
+	if len(key) == 0 {
+		if config.IsProductionEnv() {
+			return "", fmt.Errorf("RIVICQ_WEBHOOK_ENCRYPTION_KEY is required in production")
+		}
+		return secret, nil
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := cryptorand.Read(nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, []byte(secret), webhookSecretAAD)
+	return webhookSecretPrefix + base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func openWebhookSecret(stored string) (string, error) {
+	if !strings.HasPrefix(stored, webhookSecretPrefix) {
+		return stored, nil
+	}
+	key, err := webhookEncryptionKey()
+	if err != nil {
+		return "", err
+	}
+	if len(key) == 0 {
+		return "", fmt.Errorf("RIVICQ_WEBHOOK_ENCRYPTION_KEY is required to read this webhook secret")
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(stored, webhookSecretPrefix))
+	if err != nil {
+		return "", fmt.Errorf("webhook secret is malformed")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return "", fmt.Errorf("webhook secret is malformed")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], webhookSecretAAD)
+	if err != nil {
+		return "", fmt.Errorf("webhook secret could not be decrypted")
+	}
+	return string(plain), nil
+}
+
+func webhookTargetPolicy() discovery.TargetPolicy {
+	policy := discovery.DefaultTargetPolicy()
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("RIVICQ_WEBHOOK_ALLOW_PRIVATE_NETWORKS"))) {
+	case "1", "true", "yes", "on":
+		policy.AllowPrivateNetworks = true
+	}
+	return policy
 }

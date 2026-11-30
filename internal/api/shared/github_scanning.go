@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -569,7 +570,7 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	meta, err := githubGET(ctx, client, token, fmt.Sprintf("%s/repos/%s/%s", githubAPIBase(), owner, name))
+	meta, err := githubGET(ctx, client, token, fmt.Sprintf("%s/repos/%s/%s", githubAPIBase(), url.PathEscape(owner), url.PathEscape(name)))
 	if err != nil {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
@@ -578,7 +579,7 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 		branch = "main"
 	}
 
-	treeURL := fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", githubAPIBase(), owner, name, branch)
+	treeURL := fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", githubAPIBase(), url.PathEscape(owner), url.PathEscape(name), url.PathEscape(branch))
 	tree, err := githubGET(ctx, client, token, treeURL)
 	if err != nil {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), DefaultBranch: branch, ScannedAt: time.Now().UTC().Format(time.RFC3339)}
@@ -625,10 +626,26 @@ func splitRepo(repo string) (string, string, bool) {
 	repo = strings.TrimSpace(strings.TrimPrefix(repo, "https://github.com/"))
 	repo = strings.TrimSuffix(repo, ".git")
 	parts := strings.Split(repo, "/")
-	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+	if len(parts) != 2 || !validGitHubName(parts[0], 39) || !validGitHubName(parts[1], 100) {
 		return "", "", false
 	}
 	return parts[0], parts[1], true
+}
+
+func validGitHubName(name string, max int) bool {
+	if name == "" || len(name) > max || name == "." || name == ".." {
+		return false
+	}
+	for _, r := range name {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			continue
+		}
+		if r == '-' || r == '_' || r == '.' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func githubGET(ctx context.Context, client *http.Client, token, url string) (map[string]interface{}, error) {
@@ -656,7 +673,7 @@ func githubGET(ctx context.Context, client *http.Client, token, url string) (map
 }
 
 func githubFileContent(ctx context.Context, client *http.Client, token, owner, name, path string) (string, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/contents/%s", githubAPIBase(), owner, name, path)
+	url := fmt.Sprintf("%s/repos/%s/%s/contents/%s", githubAPIBase(), url.PathEscape(owner), url.PathEscape(name), escapeGitHubPath(path))
 	payload, err := githubGET(ctx, client, token, url)
 	if err != nil {
 		return "", err
@@ -674,6 +691,14 @@ func githubFileContent(ctx context.Context, client *http.Client, token, owner, n
 		raw = raw[:512*1024]
 	}
 	return string(raw), nil
+}
+
+func escapeGitHubPath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
 }
 
 func SetupGitHubScanningRoutes(router *gin.RouterGroup, logger *logrus.Logger) {

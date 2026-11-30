@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -249,8 +250,14 @@ func (s *Service) checkout(c *gin.Context) {
 }
 
 func (s *Service) paymentWebhook(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Webhook payload too large"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Unable to read body"})
 		return
 	}

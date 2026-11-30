@@ -55,7 +55,7 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 	}
 	production := isProductionRuntime()
 	if production && cfg.DemoMode {
-		logger.Warn("DEMO_MODE is enabled in a production runtime; the demo identity and demo data are reachable")
+		logger.Fatal("refusing to start: DEMO_MODE must not be enabled in a production runtime")
 	}
 	if production && isKnownDevBootstrapPassword(cfg.BootstrapPassword) {
 		logger.Fatal("refusing to start: AUTH_BOOTSTRAP_PASSWORD is a known development default")

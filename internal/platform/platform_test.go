@@ -166,6 +166,15 @@ func TestPaymentWebhookIdempotentWhenConfigured(t *testing.T) {
 	require.Equal(t, "duplicate", resp["status"])
 }
 
+func TestPaymentWebhookFailsClosedWithoutWebhookSecret(t *testing.T) {
+	t.Setenv("STRIPE_SECRET_KEY", "sk_test_present")
+	t.Setenv("RIVICQ_PAYMENTS_WEBHOOK_SECRET", "")
+	p := NewStubPayments()
+	require.False(t, p.Configured())
+	_, err := p.HandleWebhook("evt_unsigned", "deadbeef", []byte(`{"type":"payment_succeeded"}`))
+	require.ErrorIs(t, err, errPaymentNotLive)
+}
+
 func TestSafeFieldsStripsEmailAndSecrets(t *testing.T) {
 	out := SafeFields(map[string]string{
 		"email":   "hidden@example.com",

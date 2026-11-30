@@ -2,7 +2,6 @@ package authn
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rivic-q/cryptobom-saas/internal/auth"
@@ -18,10 +17,7 @@ func (s *Service) EnforceAuth(groupPrefix ...string) gin.HandlerFunc {
 		prefix = groupPrefix[0]
 	}
 	return func(c *gin.Context) {
-		token := bearerToken(c.GetHeader("Authorization"))
-		if token == "" {
-			token = strings.TrimSpace(c.Query("access_token"))
-		}
+		token := requestToken(c, prefix)
 		if token != "" {
 			claims, err := s.issuer.verify(token, s.now())
 			if err != nil {

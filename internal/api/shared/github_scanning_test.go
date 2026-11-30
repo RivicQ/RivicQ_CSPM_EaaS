@@ -70,6 +70,16 @@ func TestSplitRepo(t *testing.T) {
 	require.Equal(t, "demo-vulnerable-app", name)
 	_, _, ok = splitRepo("invalid")
 	require.False(t, ok)
+	_, _, ok = splitRepo("owner/name/extra")
+	require.False(t, ok)
+	_, _, ok = splitRepo("owner/../etc")
+	require.False(t, ok)
+	_, _, ok = splitRepo("owner/repo?token=leak")
+	require.False(t, ok)
+}
+
+func TestEscapeGitHubPathKeepsSegments(t *testing.T) {
+	require.Equal(t, "a/b%3Fc/d", escapeGitHubPath("a/b?c/d"))
 }
 
 func TestCompareGHScans_DetectsNewFinding(t *testing.T) {
