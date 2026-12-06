@@ -11,6 +11,7 @@ export interface AuthUser {
   role?: string;
   tenantId?: string;
   mfaEnabled?: boolean;
+  mustChangePassword?: boolean;
   edition: Edition;
   demo?: boolean;
 }
@@ -109,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: String(data?.role || 'viewer'),
       tenantId: data?.tenant_id ? String(data.tenant_id) : undefined,
       mfaEnabled: Boolean(data?.mfa_enabled),
+      mustChangePassword: Boolean(data?.must_change_password),
       edition: normalizeEdition(data?.edition),
       demo: demoHint || Boolean(data?.demo),
     };

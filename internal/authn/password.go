@@ -23,6 +23,79 @@ var commonPasswords = map[string]bool{
 	"demopass123": true, "rivicq123": true,
 }
 
+// knownDevBootstrapPasswords are values that have appeared in this repository's
+// examples, demos, CI smoke jobs, or launch scripts. They are published and must
+// never protect a real deployment, even if they happen to satisfy the password
+// policy. The list is deliberately exact-match: policy checks remain separate.
+var knownDevBootstrapPasswords = map[string]bool{
+	"change-me":                            true,
+	"change-me-to-a-random-64-char-string": true,
+	"admin":                                true,
+	"password":                             true,
+	"rivicq":                               true,
+	"dev":                                  true,
+	"demopass123!":                         true,
+	"rivicq-bootstrap-changeme-2026!":      true,
+	"local-dev-only-not-for-production":    true,
+	"ci-only-bootstrap-p4ss!":              true,
+	"poc-bootstrap-passphrase-42!":         true,
+	"rivicq-lab-2026!":                     true,
+}
+
+// knownDevBootstrapPasswordVariants preserves the published casing for bcrypt
+// checks. Hash comparison is case-sensitive even though configuration
+// rejection is case-insensitive.
+var knownDevBootstrapPasswordVariants = []string{
+	"change-me",
+	"change-me-to-a-random-64-char-string",
+	"admin",
+	"password",
+	"rivicq",
+	"dev",
+	"DemoPass123!",
+	"Rivicq-Bootstrap-ChangeMe-2026!",
+	"local-dev-only-not-for-production",
+	"Ci-Only-Bootstrap-P4ss!",
+	"Poc-Bootstrap-Passphrase-42!",
+	"RivicQ-Lab-2026!",
+}
+
+// KnownDevBootstrapPassword reports whether password is a published development
+// or demo value. Comparison is case-insensitive after trimming.
+func KnownDevBootstrapPassword(password string) bool {
+	return knownDevBootstrapPasswords[strings.ToLower(strings.TrimSpace(password))]
+}
+
+// knownDevBootstrapEmails are non-routable bootstrap addresses that shipped in
+// repository examples. A pilot must use an address the operator actually owns.
+var knownDevBootstrapEmails = map[string]bool{
+	"admin@rivicq.local": true,
+	"demo@rivicq.local":  true,
+}
+
+// ValidateBootstrapIdentity enforces the non-test bootstrap contract: an
+// explicit, routable operator-supplied email and a policy-compliant password
+// that has not been published in source control.
+func ValidateBootstrapIdentity(email, password string) error {
+	email = normalizeEmail(email)
+	if email == "" {
+		return errors.New("AUTH_BOOTSTRAP_EMAIL is required")
+	}
+	if !strings.Contains(email, "@") {
+		return errors.New("AUTH_BOOTSTRAP_EMAIL must be a valid email address")
+	}
+	if knownDevBootstrapEmails[email] {
+		return errors.New("AUTH_BOOTSTRAP_EMAIL is a published development default")
+	}
+	if strings.TrimSpace(password) == "" {
+		return errors.New("AUTH_BOOTSTRAP_PASSWORD is required")
+	}
+	if KnownDevBootstrapPassword(password) {
+		return errors.New("AUTH_BOOTSTRAP_PASSWORD is a published development default")
+	}
+	return ValidatePasswordFor(password, email, "")
+}
+
 // HashPassword returns a bcrypt hash of the password.
 func HashPassword(password string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

@@ -2,6 +2,7 @@ package enterprise
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
@@ -34,6 +35,22 @@ func abortIfNoDB(c *gin.Context, db *database.EnterpriseDB) bool {
 		"source": "unconfigured",
 	})
 	return false
+}
+
+// RequireTenantContext enforces the tenant-bound invariant for authenticated
+// enterprise routes. The tenant must have been set by token/API-key validation;
+// tenantIDFor never consults a request header.
+func RequireTenantContext() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if strings.TrimSpace(c.GetString("tenant_id")) == "" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "tenant_context_required",
+				"message": "The authenticated identity does not specify a tenant.",
+			})
+			return
+		}
+		c.Next()
+	}
 }
 
 // tenantIDFor resolves the tenant for unauthenticated or read-mostly handlers.

@@ -60,6 +60,17 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Secret Scan (current tree)
+        run: |
+          go install github.com/gitleaks/gitleaks/v8@v8.30.1
+          "$(go env GOPATH)/bin/gitleaks" detect \
+            --source . \
+            --no-git \
+            --no-banner \
+            --config .gitleaks.toml \
+            --redact=100 \
+            --exit-code 1
+
       - name: Gosec Security Scanner
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@latest
@@ -204,12 +215,7 @@ jobs:
     permissions:
       contents: read
 
-    # Both server binaries run in gin release mode, which isProductionRuntime()
-    # treats as production, so they refuse to start on an empty JWT_SECRET.
-    # Production Validation already sets one; this job needs the same.
     env:
-      JWT_SECRET: integration-tests-please-replace
-      AUTH_BOOTSTRAP_PASSWORD: Ci-Only-Bootstrap-P4ss!
       DATABASE_URL: postgres://cryptobom:postgres@localhost:5432/cryptobom_integration?sslmode=disable
 
     services:
@@ -230,6 +236,12 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      - name: Generate ephemeral runtime credentials
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_PASSWORD=Ci-$(openssl rand -hex 16)-Aa9!" >> "$GITHUB_ENV"
 
       - name: Generate local CI license
         run: |
@@ -297,8 +309,6 @@ jobs:
 
     env:
       DATABASE_URL: postgres://cryptobom:postgres@localhost:5432/cryptobom_validation?sslmode=disable
-      JWT_SECRET: production-validation-secret-please-replace
-      AUTH_BOOTSTRAP_PASSWORD: Ci-Only-Bootstrap-P4ss!
       KUBE_CONFIG_STAGING: dummy
       KUBE_CONFIG_PROD: dummy
       IBMQ_API_KEY: dummy
@@ -329,6 +339,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+
+      - name: Generate ephemeral runtime credentials
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_PASSWORD=Ci-$(openssl rand -hex 16)-Aa9!" >> "$GITHUB_ENV"
+
 
       - name: Generate local CI license
         run: |
@@ -368,6 +385,27 @@ jobs:
           done
           cat /tmp/cryptobom-oss.log
           exit 1
+
+      - name: Rotate bootstrap password for validation
+        run: |
+          set -euo pipefail
+          new_password="Ci-$(openssl rand -hex 16)-Aa9!"
+          login_response=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
+            -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg e "$AUTH_BOOTSTRAP_EMAIL" --arg p "$AUTH_BOOTSTRAP_PASSWORD" '{email: $e, password: $p}')")
+          token=$(jq -r '.access_token // empty' <<<"$login_response")
+          must_change=$(jq -r '.user.must_change_password // false' <<<"$login_response")
+          if [[ -z "$token" ]]; then
+            echo "bootstrap login failed during validation" >&2
+            exit 1
+          fi
+          if [[ "$must_change" == "true" ]]; then
+            curl -fsS -X POST http://localhost:8080/api/v1/auth/change-password \
+              -H 'Content-Type: application/json' \
+              -H "Authorization: Bearer $token" \
+              --data "$(jq -n --arg current "$AUTH_BOOTSTRAP_PASSWORD" --arg next "$new_password" '{current_password: $current, new_password: $next}')" >/dev/null
+            echo "AUTH_BOOTSTRAP_PASSWORD=$new_password" >> "$GITHUB_ENV"
+          fi
 
       - name: Validate OSS production readiness
         run: API_URL=http://localhost:8080/api/v1 ./scripts/production-readiness.sh --strict

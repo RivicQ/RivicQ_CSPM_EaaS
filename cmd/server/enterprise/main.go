@@ -56,7 +56,6 @@ func main() {
 	// hardened HTTP server, readiness probe, and auth gate still apply.
 	ibmqRoutes := func(api *gin.RouterGroup, s *server.Server) {
 		group := api.Group("/ibmq")
-		group.Use(enterprise.LicenseMiddleware())
 		group.GET("/status", enterprise.GetIBMQStatus(cfg))
 		group.GET("/systems", enterprise.ListIBMQuantumSystems(cfg))
 		group.POST("/attest", enterprise.CreateIBMQuantumAttestation(cfg, s.Logger))

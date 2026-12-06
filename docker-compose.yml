@@ -53,9 +53,9 @@ services:
       - CRYPTOBOM_DB_PASSWORD=${DB_PASSWORD:-cryptobom_dev}
       - CRYPTOBOM_DB_NAME=cryptobom
       - CRYPTOBOM_DB_SSLMODE=disable
-      - JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-in-production-min-32-chars}
-      - AUTH_BOOTSTRAP_EMAIL=${AUTH_BOOTSTRAP_EMAIL:-admin@rivicq.local}
-      - AUTH_BOOTSTRAP_PASSWORD=${AUTH_BOOTSTRAP_PASSWORD:-Rivicq-Bootstrap-ChangeMe-2026!}
+      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 48)}
+      - AUTH_BOOTSTRAP_EMAIL=${AUTH_BOOTSTRAP_EMAIL:?set AUTH_BOOTSTRAP_EMAIL in .env}
+      - AUTH_BOOTSTRAP_PASSWORD=${AUTH_BOOTSTRAP_PASSWORD:?set a unique AUTH_BOOTSTRAP_PASSWORD in .env (12+ chars)}
       - FRONTEND_REDIRECT_URL=http://localhost:3000/platform
       - FRONTEND_BASE_PATH=/platform
       - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}

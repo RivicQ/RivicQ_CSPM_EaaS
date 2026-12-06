@@ -74,7 +74,8 @@ var sensitiveFragments = []string{
 func buildAuditRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	t.Setenv("RIVICQ_ALLOW_DEMO_MODE", "true")
-	// The auth store has no default password in any mode, including demo.
+	// The auth store has no default identity in any mode, including demo.
+	t.Setenv("AUTH_BOOTSTRAP_EMAIL", "route-audit@example.com")
 	t.Setenv("AUTH_BOOTSTRAP_PASSWORD", "Route-Audit-Passphrase-42!")
 	t.Setenv("JWT_SECRET", "route-audit-signing-secret-0123456789abcdef")
 	gin.SetMode(gin.TestMode)

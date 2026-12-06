@@ -26,7 +26,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: AUTH_BOOTSTRAP_EMAIL
-        value: admin@demo.rivicq.local
+        sync: false
       - key: AUTH_BOOTSTRAP_PASSWORD
         generateValue: true
       - key: CORS_ORIGINS

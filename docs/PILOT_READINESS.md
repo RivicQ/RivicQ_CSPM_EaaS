@@ -10,10 +10,10 @@ production-ready. See [EAAS_PRODUCT_STATUS.md](EAAS_PRODUCT_STATUS.md) and
 [EAAS_LIMITATIONS.md](EAAS_LIMITATIONS.md).
 
 Live gate: **https://rivicq.github.io/RivicQ_CSPM_EaaS/pilot/**
-Last reviewed: **2026-11-19** · Evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) ·
+Last reviewed: **2026-12-04** · Evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) ·
 Machine-readable manifest: [CAPABILITIES.yaml](CAPABILITIES.yaml)
 
-> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
+> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
 ## Status by area
 
@@ -23,6 +23,8 @@ Machine-readable manifest: [CAPABILITIES.yaml](CAPABILITIES.yaml)
 | Policy gate and `--fail-on` exit codes | **READY** | CI gate; invalid flags exit `2` |
 | RSA-2048 classification | **READY** | Classified, not treated as automatically broken |
 | JWT tenant claim; `X-Tenant-ID` ignored | **READY** | Cross-tenant report access returns `404` |
+| Bootstrap credential hardening and forced rotation | **READY** | Explicit non-default bootstrap identity; first login must rotate the password before data-plane access |
+| Enterprise auth-before-license ordering | **READY** | Unauthenticated requests return `401`; authenticated requests without a license return `403` |
 | CORS allow-list; production DB refusal | **READY** | Hosted API must set `CORS_ORIGINS` and `DATABASE_URL` |
 | Static GitHub Pages console, docs, maps, graph | **READY** | Labeled demo shell; no customer estate attached |
 | Hosted API for live scans | **LIMITED** | Must be deployed separately; Pages has no engine |

@@ -68,21 +68,22 @@ var (
 
 // User is an authenticatable principal.
 type User struct {
-	ID            string     `json:"id"`
-	TenantID      string     `json:"tenant_id"`
-	Email         string     `json:"email"`
-	Name          string     `json:"name"`
-	Role          Role       `json:"role"`
-	Organisation  string     `json:"organisation,omitempty"`
-	PasswordHash  string     `json:"-"`
-	EmailVerified bool       `json:"email_verified"`
-	MFAEnabled    bool       `json:"mfa_enabled"`
-	MFASecret     string     `json:"-"`
-	Disabled      bool       `json:"disabled"`
-	FailedLogins  int        `json:"-"`
-	LockedUntil   *time.Time `json:"-"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ID                 string     `json:"id"`
+	TenantID           string     `json:"tenant_id"`
+	Email              string     `json:"email"`
+	Name               string     `json:"name"`
+	Role               Role       `json:"role"`
+	Organisation       string     `json:"organisation,omitempty"`
+	PasswordHash       string     `json:"-"`
+	EmailVerified      bool       `json:"email_verified"`
+	MustChangePassword bool       `json:"must_change_password"`
+	MFAEnabled         bool       `json:"mfa_enabled"`
+	MFASecret          string     `json:"-"`
+	Disabled           bool       `json:"disabled"`
+	FailedLogins       int        `json:"-"`
+	LockedUntil        *time.Time `json:"-"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 // Clone returns a shallow copy safe to hand to callers and mutate.

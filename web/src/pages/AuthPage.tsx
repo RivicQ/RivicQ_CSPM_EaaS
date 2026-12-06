@@ -49,24 +49,10 @@ import {
   PUBLIC_ENGINE_CHIP_DISCONNECTED,
   PUBLIC_ENGINE_ENTERPRISE_AUTH_COPY,
 } from '../data/publicInfrastructure';
+import { MIN_PASSWORD_LENGTH, passwordStrength } from '../utils/passwordPolicy';
 
 interface AuthPageProps {
   defaultMode?: 'login' | 'register';
-}
-
-function passwordStrength(password: string): { score: number; label: string; color: string } {
-  let score = 0;
-  if (password.length >= 8) score += 1;
-  if (password.length >= 12) score += 1;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
-  if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score += 1;
-  const map = [
-    { label: 'Weak', color: 'error' },
-    { label: 'Fair', color: 'warning' },
-    { label: 'Good', color: 'info' },
-    { label: 'Strong', color: 'success' },
-  ];
-  return { score, label: map[score]?.label ?? 'Weak', color: map[score]?.color ?? 'error' };
 }
 
 const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
@@ -113,8 +99,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
   const strength = React.useMemo(() => passwordStrength(form.password), [form.password]);
   const displayName = [form.firstName, form.lastName].filter(Boolean).join(' ').trim() || form.name.trim();
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const canSubmit = emailValid && form.password.length >= 8 &&
-    (mode === 'login' || (displayName !== '' && form.password === form.confirm && form.acceptTerms));
+  const canSubmit = emailValid && form.password.length > 0 &&
+    (mode === 'login'
+      ? true
+      : (displayName !== '' && form.password.length >= MIN_PASSWORD_LENGTH && form.password === form.confirm && form.acceptTerms));
 
   const editionLabel = edition === 'enterprise' ? 'Enterprise' : edition === 'professional' ? 'Professional' : 'Community';
 
@@ -510,8 +498,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                                 </InputAdornment>
                               ),
                             }}
-                            helperText={form.password && form.password.length < 8 ? 'Use at least 8 characters' : ' '}
-                            error={Boolean(form.password && form.password.length < 8)}
+                            helperText={mode === 'register' && form.password && form.password.length < MIN_PASSWORD_LENGTH ? `Use at least ${MIN_PASSWORD_LENGTH} characters` : ' '}
+                            error={mode === 'register' && Boolean(form.password && form.password.length < MIN_PASSWORD_LENGTH)}
                             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                             fullWidth
                             required
@@ -521,7 +509,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                               <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
                                 <LinearProgress
                                   variant="determinate"
-                                  value={(strength.score / 3) * 100}
+                                  value={strength.percent}
                                   color={strength.color as 'error' | 'warning' | 'info' | 'success'}
                                   sx={{ flexGrow: 1, height: 6, borderRadius: 3 }}
                                 />

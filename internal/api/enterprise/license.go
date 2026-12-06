@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -117,7 +118,7 @@ func MustValidLicense(log *logrus.Logger) *License {
 func LicenseMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, err := RequireValidLicense(); err != nil {
-			c.AbortWithStatusJSON(503, gin.H{
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"error":  "enterprise license invalid or unavailable",
 				"code":   "ENTERPRISE_LICENSE_REQUIRED",
 				"detail": "A valid signed, unexpired enterprise beta license is required",

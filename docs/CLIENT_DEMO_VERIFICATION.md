@@ -28,8 +28,8 @@ CRYPTOBOM_ENV=development
 DEMO_MODE=true
 RIVICQ_ALLOW_DEMO_MODE=1
 JWT_SECRET=<openssl rand -hex 48>
-AUTH_BOOTSTRAP_EMAIL=admin@rivicq.local
-AUTH_BOOTSTRAP_PASSWORD='RivicQ-Lab-2026!'
+AUTH_BOOTSTRAP_EMAIL=admin@your-lab.example
+AUTH_BOOTSTRAP_PASSWORD='<unique 12+ character passphrase>'
 AUTH_BOOTSTRAP_ROLE=admin
 ```
 
@@ -39,11 +39,13 @@ Start the Enterprise API (port 9090 when the key is set) and the console with `R
 
 | Email | Role | Password |
 |---|---|---|
-| `admin@rivicq.local` | admin (bootstrap) | `RivicQ-Lab-2026!` |
-| `admin@rivicq.com` | admin | `RivicQ-Lab-2026!` |
-| `operator@rivicq.com` | operator | `RivicQ-Lab-2026!` |
-| `analyst@rivicq.com` | analyst | `RivicQ-Lab-2026!` |
-| `sales@rivicq.com` | viewer | `RivicQ-Lab-2026!` |
+| `admin@your-lab.example` | admin (bootstrap) | the passphrase you set |
+| `admin@rivicq.com` | admin | the passphrase you set |
+| `operator@rivicq.com` | operator | the passphrase you set |
+| `analyst@rivicq.com` | analyst | the passphrase you set |
+| `sales@rivicq.com` | viewer | the passphrase you set |
+
+The bootstrap admin must change its password before using any other API route. Demo users are seeded only when `DEMO_MODE` is explicitly on, and the API refuses to start with an empty, weak, or published bootstrap credential.
 
 `admin@rivicq.com` and `sales@rivicq.com` here are database rows on that host. They are not the public desks `admin@` / `sales@` on the company mail system. Do not mail this password to those addresses.
 

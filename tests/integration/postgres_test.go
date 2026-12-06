@@ -3,12 +3,14 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"testing"
 	"time"
 
 	_ "github.com/lib/pq"
+	"github.com/rivic-q/cryptobom-saas/internal/authn"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
 	"github.com/sirupsen/logrus"
 )
@@ -159,6 +161,51 @@ func TestMigrationsApplyToEmptyDatabase(t *testing.T) {
 	}
 	if !columnIsNotNull(t, db, "quantum_attestations", "tenant_id") {
 		t.Error("quantum_attestations.tenant_id must be NOT NULL on a clean database")
+	}
+	if !columnExists(t, db, "users", "must_change_password") {
+		t.Error("users.must_change_password must exist after auth lifecycle migrations")
+	}
+}
+
+func TestMustChangePasswordPersistsInSQLStore(t *testing.T) {
+	db := openTestDB(t)
+	resetSchema(t, db)
+	if err := database.ApplyMigrations(db, quietLogger(), database.CoreMigrations()); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+	mustExec(t, db, `INSERT INTO tenants (id, name, domain) VALUES ('tenant-mcp', 'MCP', 'mcp.example')`)
+	store := authn.NewSQLStore(db)
+	ctx := context.Background()
+	u := &authn.User{
+		ID:                 "77777777-7777-4777-8777-777777777777",
+		TenantID:           "tenant-mcp",
+		Email:              "bootstrap@mcp.example",
+		Name:               "Bootstrap",
+		Role:               authn.RoleAdmin,
+		PasswordHash:       "$2a$10$notarealhash",
+		MustChangePassword: true,
+		EmailVerified:      true,
+	}
+	if err := store.CreateUser(ctx, u); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	got, err := store.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if !got.MustChangePassword {
+		t.Fatal("must_change_password must persist across reads")
+	}
+	got.MustChangePassword = false
+	if err := store.UpdateUser(ctx, got); err != nil {
+		t.Fatalf("clear flag: %v", err)
+	}
+	got, err = store.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("get user after update: %v", err)
+	}
+	if got.MustChangePassword {
+		t.Fatal("successful password change must be able to clear the flag")
 	}
 }
 

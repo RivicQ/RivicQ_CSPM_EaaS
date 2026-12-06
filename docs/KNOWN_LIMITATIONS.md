@@ -2,7 +2,7 @@
 
 Honest constraints for operators and evaluators.
 
-> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
+> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
 ## GitHub Pages
 
@@ -61,6 +61,10 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 ## Authentication
 
 - Login, register, TOTP MFA, Google/GitHub OAuth, and JWT refresh are implemented on `/api/v1/auth`.
+- Non-test runtimes require an explicit `AUTH_BOOTSTRAP_EMAIL` and `AUTH_BOOTSTRAP_PASSWORD`.
+  Published defaults are rejected, and the seeded account must change its password before any
+  data-plane API access. Test binaries are the only exemption.
+- There is no default `JWT_SECRET`; startup fails without a strong operator-supplied value.
 - Password reset is **in-memory** (30-minute single-use token). There is no mailbox product. In `DEMO_MODE` the API may return a labeled `reset_token` so local demos can complete the flow. Production must never email-spoof.
 - `PATCH /auth/me` updates display name. Email is the sign-in identifier.
 - Workspace user listing and role changes require **Admin** (`GET /auth/workspace/users`).

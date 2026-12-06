@@ -95,17 +95,24 @@ func (h *Handlers) RegisterRoutes(auth *gin.RouterGroup) {
 }
 
 type userResponse struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Role  string `json:"role,omitempty"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Email              string `json:"email"`
+	Role               string `json:"role,omitempty"`
+	MustChangePassword bool   `json:"must_change_password"`
 }
 
 func toUserResponse(u *User) userResponse {
 	if u == nil {
 		return userResponse{}
 	}
-	return userResponse{ID: u.ID, Name: u.Name, Email: u.Email, Role: string(u.Role)}
+	return userResponse{
+		ID:                 u.ID,
+		Name:               u.Name,
+		Email:              u.Email,
+		Role:               string(u.Role),
+		MustChangePassword: u.MustChangePassword,
+	}
 }
 
 // Login handles POST /auth/login.
@@ -266,16 +273,17 @@ func (h *Handlers) Me(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"id":           u.ID,
-		"user_id":      u.ID,
-		"tenant_id":    u.TenantID,
-		"email":        u.Email,
-		"name":         u.Name,
-		"organisation": u.Organisation,
-		"role":         string(u.Role),
-		"edition":      string(entitledEdition()),
-		"mfa_enabled":  u.MFAEnabled,
-		"permissions":  c.GetStringSlice(ctxPermissions),
+		"id":                   u.ID,
+		"user_id":              u.ID,
+		"tenant_id":            u.TenantID,
+		"email":                u.Email,
+		"name":                 u.Name,
+		"organisation":         u.Organisation,
+		"role":                 string(u.Role),
+		"edition":              string(entitledEdition()),
+		"mfa_enabled":          u.MFAEnabled,
+		"must_change_password": u.MustChangePassword,
+		"permissions":          c.GetStringSlice(ctxPermissions),
 	})
 }
 

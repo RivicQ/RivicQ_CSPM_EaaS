@@ -7,9 +7,9 @@
 schema: rivicq.capabilities/v1
 product: RivicQ CSPM
 edition: community
-last_reviewed: "2026-11-19"
+last_reviewed: "2026-12-04"
 current_status: "PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION."
-next_move: "Validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap."
+next_move: "Validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap."
 status_source: docs/IMPLEMENTATION_STATUS.md
 pilot_gate: docs/PILOT_READINESS.md
 onboarding: docs/PILOT_ONBOARDING.md
@@ -94,6 +94,22 @@ features:
     evidence: "scripts/build-pages.sh; scripts/verify-pages-build.sh"
     pilot_use: "Documentation, labeled demo, architecture maps, Graph demo."
     limitation: "No live engine, no customer data, no real-time detection."
+
+  - id: auth-bootstrap-hardening
+    name: "Bootstrap credential hardening and forced rotation"
+    status: ready
+    surfaces: [api]
+    evidence: "internal/authn/password.go; internal/authn/enforce.go; internal/authn/rotation_enforce_test.go"
+    pilot_use: "Supply an explicit non-default bootstrap identity; rotate the password on first login before data-plane access."
+    limitation: "Test runtime is exempt; production and shared environments are not."
+
+  - id: enterprise-authz-order
+    name: "Enterprise auth-before-license and tenant scoping"
+    status: ready
+    surfaces: [api]
+    evidence: "internal/api/enterprise/handlers.go; tests/integration/enterprise_boundary_test.go"
+    pilot_use: "Expect 401 when unauthenticated, 403 without a license, and 404 for another tenant's resource."
+    limitation: "Requires the separately deployed Enterprise binary and a valid beta license."
 
   - id: hosted-api
     name: "Hosted scan and evidence API"

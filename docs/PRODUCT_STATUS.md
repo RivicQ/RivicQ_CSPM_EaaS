@@ -2,7 +2,7 @@
 
 Honest snapshot of what RivicQ ships today for operators who need **open-source scanning**, **enterprise control-plane audits**, and **scores**. This is not a certification.
 
-> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
+> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
 **Scope:** everything in the Community/Enterprise tables, scores, demo, and API lists on this page describes the **CSPM product only**. The standalone EaaS build on `main` is a separate product surface, documented in [EaaS below](#eaas--standalone-product-surface-not-cspm); it is not production-ready, is not hosted, and is excluded from the CSPM scores and pilot/production claims.
 

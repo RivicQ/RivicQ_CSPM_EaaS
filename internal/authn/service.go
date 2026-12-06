@@ -68,10 +68,17 @@ func (s *Service) DemoEnabled() bool { return s.cfg.DemoMode }
 // untouched so a changed bootstrap password is never silently reset.
 func (s *Service) SeedBootstrap(ctx context.Context) error {
 	if strings.TrimSpace(s.cfg.BootstrapPassword) != "" {
+		if strings.TrimSpace(s.cfg.BootstrapEmail) == "" {
+			return errors.New("bootstrap email is required when a bootstrap password is set")
+		}
+		if KnownDevBootstrapPassword(s.cfg.BootstrapPassword) {
+			return errors.New("bootstrap password rejected: published development default")
+		}
 		if err := ValidatePassword(s.cfg.BootstrapPassword); err != nil {
 			return fmt.Errorf("bootstrap password rejected: %w", err)
 		}
-		if _, err := s.store.GetUserByEmail(ctx, s.cfg.BootstrapEmail); errors.Is(err, ErrUserNotFound) {
+		existing, err := s.store.GetUserByEmail(ctx, s.cfg.BootstrapEmail)
+		if errors.Is(err, ErrUserNotFound) {
 			hash, err := HashPassword(s.cfg.BootstrapPassword)
 			if err != nil {
 				return err
@@ -81,16 +88,26 @@ func (s *Service) SeedBootstrap(ctx context.Context) error {
 				role = RoleAdmin
 			}
 			u := &User{
-				ID:            uuid.NewString(),
-				TenantID:      s.cfg.DefaultTenantID,
-				Email:         normalizeEmail(s.cfg.BootstrapEmail),
-				Name:          s.cfg.BootstrapName,
-				Role:          role,
-				PasswordHash:  hash,
-				EmailVerified: true,
+				ID:                 uuid.NewString(),
+				TenantID:           s.cfg.DefaultTenantID,
+				Email:              normalizeEmail(s.cfg.BootstrapEmail),
+				Name:               s.cfg.BootstrapName,
+				Role:               role,
+				PasswordHash:       hash,
+				EmailVerified:      true,
+				MustChangePassword: s.cfg.ForceBootstrapPasswordChange,
 			}
 			if err := s.store.CreateUser(ctx, u); err != nil {
 				return fmt.Errorf("seed bootstrap admin: %w", err)
+			}
+		} else if err != nil {
+			return err
+		} else if s.cfg.ForceBootstrapPasswordChange && !existing.MustChangePassword {
+			if needsRotation(existing) {
+				existing.MustChangePassword = true
+				if err := s.store.UpdateUser(ctx, existing); err != nil {
+					return fmt.Errorf("mark bootstrap admin for password rotation: %w", err)
+				}
 			}
 		}
 	}
@@ -100,6 +117,24 @@ func (s *Service) SeedBootstrap(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// needsRotation identifies accounts that still carry an empty or published
+// default password. Their plaintext is never recoverable, but the known values
+// can be tested against the stored bcrypt hash.
+func needsRotation(u *User) bool {
+	if u == nil {
+		return false
+	}
+	if strings.TrimSpace(u.PasswordHash) == "" {
+		return true
+	}
+	for _, candidate := range knownDevBootstrapPasswordVariants {
+		if CheckPassword(candidate, u.PasswordHash) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) seedDemoUsers(ctx context.Context) error {
@@ -388,6 +423,7 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		return err
 	}
 	u.PasswordHash = hash
+	u.MustChangePassword = false
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}
@@ -411,6 +447,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID, current, next stri
 		return err
 	}
 	u.PasswordHash = hash
+	u.MustChangePassword = false
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}

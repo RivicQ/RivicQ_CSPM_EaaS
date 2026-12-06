@@ -28,6 +28,7 @@ func TestMain(m *testing.M) {
 	_ = os.Unsetenv("CRYPTOBOM_TENANT_ID")
 	_ = os.Unsetenv("CRYPTOBOM_CUSTOMER_ID")
 	_ = os.Setenv("RIVICQ_ALLOW_DEMO_MODE", "true")
+	_ = os.Setenv("AUTH_BOOTSTRAP_EMAIL", "enterprise-test@example.com")
 	_ = os.Setenv("AUTH_BOOTSTRAP_PASSWORD", "Enterprise-Test-Passphrase-42!")
 	_ = os.Setenv("JWT_SECRET", "test-jwt-secret-for-enterprise-testing-1234567890")
 

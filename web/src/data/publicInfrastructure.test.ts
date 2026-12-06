@@ -36,7 +36,7 @@ describe('public infrastructure copy', () => {
   it('publishes one honest status and next move', () => {
     expect(PUBLIC_STATUS_NEXT_MOVE).toMatch(/^Current status: PARTIALLY IMPLEMENTED — controlled pilot ready/i);
     expect(PUBLIC_STATUS_NEXT_MOVE).toMatch(/BLOCKED BY EXTERNAL CONFIGURATION/i);
-    expect(PUBLIC_STATUS_NEXT_MOVE).toMatch(/five security-leader interviews by 2026-11-24/i);
+    expect(PUBLIC_STATUS_NEXT_MOVE).toMatch(/named security leaders/i);
     expect(PUBLIC_STATUS_NEXT_MOVE).toMatch(/release-readiness roadmap/i);
   });
 });

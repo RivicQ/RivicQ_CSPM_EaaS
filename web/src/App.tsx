@@ -11,6 +11,7 @@ import Layout from './layouts/Layout';
 import { ThemeModeProvider } from './theme/ThemeContext';
 import RequireAuth from './components/RequireAuth';
 import RequireEnterprise from './components/RequireEnterprise';
+import ForcePasswordChange from './components/ForcePasswordChange';
 import RequireRole from './components/RequireRole';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -209,7 +210,9 @@ const App: React.FC = () => {
                   path="/"
                   element={
                     <RequireAuth>
-                      <Layout />
+                      <ForcePasswordChange>
+                        <Layout />
+                      </ForcePasswordChange>
                     </RequireAuth>
                   }
                 >

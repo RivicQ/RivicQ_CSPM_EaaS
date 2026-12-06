@@ -15,14 +15,19 @@ NC='\033[0m' # No Color
 EDITION="${1:-oss}"
 ACTION="${2:-start}"
 
-# Local convenience only. The server binaries run in gin release mode, which is
-# treated as production, so they refuse to start on an empty JWT_SECRET. This
-# keeps `./run-edition.sh oss start` working out of the box; real deployments
-# must set JWT_SECRET themselves and should never see this fallback.
-export JWT_SECRET="${JWT_SECRET:-local-dev-only-not-for-production}"
-# Same reasoning: the no-database auth store refuses to bootstrap on an
-# unset or published password, which would kill the quick start outright.
-export AUTH_BOOTSTRAP_PASSWORD="${AUTH_BOOTSTRAP_PASSWORD:-local-dev-only-not-for-production}"
+# The binaries run in release mode, which the auth layer treats as production.
+# There are deliberately no fallback secrets: a quick start without explicit
+# credentials would either be insecure or fail after seeding an unusable admin.
+if [[ -z "${JWT_SECRET:-}" ]]; then
+    echo "JWT_SECRET is required (generate with: openssl rand -hex 48)" >&2
+    exit 1
+fi
+if [[ -z "${AUTH_BOOTSTRAP_EMAIL:-}" || -z "${AUTH_BOOTSTRAP_PASSWORD:-}" ]]; then
+    echo "AUTH_BOOTSTRAP_EMAIL and AUTH_BOOTSTRAP_PASSWORD are required." >&2
+    echo "Use an operator-owned address and a unique 12+ character passphrase." >&2
+    exit 1
+fi
+export JWT_SECRET AUTH_BOOTSTRAP_EMAIL AUTH_BOOTSTRAP_PASSWORD
 
 # Find CryptoBOM directory
 find_cryptobom() {

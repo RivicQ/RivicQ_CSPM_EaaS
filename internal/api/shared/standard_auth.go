@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"database/sql"
+	"flag"
 	"os"
 	"strings"
 
@@ -35,13 +36,11 @@ func isProductionRuntime() bool {
 	return gin.Mode() == gin.ReleaseMode
 }
 
-func isKnownDevBootstrapPassword(password string) bool {
-	switch strings.ToLower(strings.TrimSpace(password)) {
-	case "change-me", "change-me-to-a-random-64-char-string", "admin", "password", "rivicq", "dev":
+func isTestRuntime() bool {
+	if flag.Lookup("test.v") != nil {
 		return true
-	default:
-		return false
 	}
+	return strings.HasSuffix(os.Args[0], ".test")
 }
 
 // SetupStandardAuth builds the authn lifecycle backed by PostgreSQL (when a
@@ -57,9 +56,13 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 	if production && cfg.DemoMode {
 		logger.Warn("DEMO_MODE is enabled in a production runtime; the demo identity and demo data are reachable")
 	}
-	if production && isKnownDevBootstrapPassword(cfg.BootstrapPassword) {
-		logger.Fatal("refusing to start: AUTH_BOOTSTRAP_PASSWORD is a known development default")
+	testRuntime := isTestRuntime()
+	if !testRuntime {
+		if err := authn.ValidateBootstrapIdentity(cfg.BootstrapEmail, cfg.BootstrapPassword); err != nil {
+			logger.WithError(err).Fatal("refusing to start: the bootstrap identity is empty, weak, or a published default")
+		}
 	}
+	cfg.ForceBootstrapPasswordChange = !testRuntime
 
 	var store authn.Store
 	if db != nil && db.DB != nil {

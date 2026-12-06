@@ -32,6 +32,10 @@ type Config struct {
 	BootstrapName       string
 	BootstrapRole       Role
 	DefaultTenantID     string
+	// ForceBootstrapPasswordChange marks a newly seeded bootstrap admin, and any
+	// existing account still using a published default, as requiring a password
+	// rotation before normal API access. Callers disable it in tests.
+	ForceBootstrapPasswordChange bool
 }
 
 const (
@@ -77,9 +81,6 @@ func LoadConfig() (Config, error) {
 				cfg.AllowedDomains = append(cfg.AllowedDomains, d)
 			}
 		}
-	}
-	if cfg.BootstrapEmail == "" {
-		cfg.BootstrapEmail = "admin@rivicq.local"
 	}
 	if cfg.BootstrapName == "" {
 		cfg.BootstrapName = "Administrator"

@@ -22,6 +22,7 @@ BIN_DIR   := bin
 ENV_FILE  := .env
 REPORT_DIR ?= reports/security
 PYTHON    ?= python3
+ENSURE_DEV_ENV := bash scripts/ensure-dev-env.sh
 QUANTUM_REPORT ?= -
 export REPORT_DIR
 
@@ -33,18 +34,22 @@ $(ENV_FILE):
 # ── Primary dev target ──────────────────────────────────────────────────────
 ## Start the full local stack (db, migrations, backend, frontend) via Docker Compose
 dev: $(ENV_FILE)
+	@$(ENSURE_DEV_ENV)
 	docker compose up --build
 
 ## Start the unified core backend (edition auto-detected from CRYPTOBOM_LICENSE_KEY)
 dev-core: $(ENV_FILE) build-core
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a && ./$(BIN_DIR)/cryptobom-core
 
 ## Start the Go backend in demo mode (no database required)
 dev-backend: $(ENV_FILE) build-oss
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a && CRYPTOBOM_PORT=9090 ./$(BIN_DIR)/cryptobom-oss
 
 ## Start the Enterprise backend on :9090 (demo mode without DB, or with DATABASE_URL)
 dev-enterprise: $(ENV_FILE) build-enterprise
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a; \
 	if [ -z "$$CRYPTOBOM_LICENSE_KEY" ] || [ -z "$$CRYPTOBOM_LICENSE_SIGNING_KEY" ]; then \
 		echo "Set CRYPTOBOM_LICENSE_KEY and CRYPTOBOM_LICENSE_SIGNING_KEY in .env (see docs/ENTERPRISE.md)."; exit 1; \

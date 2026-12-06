@@ -115,7 +115,7 @@ jobs:
 
       - name: Start backend in demo mode (no DB)
         run: |
-          DATABASE_URL="" JWT_SECRET=demo-smoke-secret-0123456789abcdef AUTH_BOOTSTRAP_PASSWORD=Ci-Only-Bootstrap-P4ss! \
+          DATABASE_URL="" JWT_SECRET="$(openssl rand -hex 48)" AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com AUTH_BOOTSTRAP_PASSWORD="Ci-$(openssl rand -hex 16)-Aa9!" \
             CRYPTOBOM_PORT=8080 \
             ./bin/cryptobom-oss &
           echo $! > /tmp/cryptobom.pid

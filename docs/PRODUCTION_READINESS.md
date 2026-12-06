@@ -17,10 +17,17 @@ A compile or green unit suite is not production-ready. See [PRODUCTION_CHECKLIST
 - Policy gate + fail-on enum validation (CI typo no longer silently treated as BLOCK).
 - CORS does not echo unknown origins; credentials header only when origin is allowed.
 - RSA-2048 is classified, not auto-vulnerable.
+- Bootstrap identity is explicit, non-default, and policy-checked; the seeded account must
+  rotate its password before data-plane access, and the flag persists across restarts and SQL stores.
+- Enterprise authorization runs before the license gate: anonymous requests get `401`,
+  authenticated requests without a license get `403`, and cross-tenant resources get `404`.
+- Current-tree gitleaks scan passes with `.gitleaks.toml`; CI runs the scan before build/test.
 
 ## Open (not production)
 
 - Hosted Community/Enterprise API for GitHub Pages (Render blueprint exists; AUTH_BOOTSTRAP CI has been red historically).
 - SSO IdP handshake.
 - Cloud/HSM connectors without customer credentials.
-- `internal/database` SQL tenant predicates still need a dedicated Postgres suite in every CI job (`tests/integration/postgres_test.go` is URL-gated).
+- `internal/database` SQL tenant predicates are covered by the Postgres integration suite in the
+  `integration-tests` job; the OSS and Enterprise unit-test workflows do not start Postgres, so
+  verify the target branch's integration job before release.

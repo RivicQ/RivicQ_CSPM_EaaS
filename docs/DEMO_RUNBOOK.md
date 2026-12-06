@@ -22,11 +22,13 @@ Invalid flags (must fail usage, exit 2):
 API + console (in-memory demo, not production data):
 
 ```bash
-make dev-backend    # OSS API, typically :9090 in Makefile / :8080 default
+make dev-backend    # OSS API, typically :9090; fills empty local-dev credentials once
 make dev-frontend   # React on :3000
 ```
 
-Set `REACT_APP_API_URL` to that API. Interactive demo on static Pages uses **labeled sample data** (`web/src/demo/`), not customer telemetry.
+Set `REACT_APP_API_URL` to that API. The first backend start prints the generated local admin
+credentials; change the password on first login. Interactive demo on static Pages uses **labeled
+sample data** (`web/src/demo/`), not customer telemetry.
 
 ## Environment
 
