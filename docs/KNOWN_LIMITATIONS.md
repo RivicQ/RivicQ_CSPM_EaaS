@@ -67,7 +67,7 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 - There is no default `JWT_SECRET`; startup fails without a strong operator-supplied value.
 - Password reset is **in-memory** (30-minute single-use token). There is no mailbox product. In `DEMO_MODE` the API may return a labeled `reset_token` so local demos can complete the flow. Production must never email-spoof.
 - `PATCH /auth/me` updates display name. Email is the sign-in identifier.
-- Workspace user listing and role changes require **Admin** (`GET /auth/workspace/users`).
+- Workspace user listing, invites, role changes, and disable require **Admin**. Invites are tenant-scoped, single-use, and expire (`AUTH_INVITE_TTL`, default 7 days), but there is no transactional email: the API returns the token for manual relay. Disable is a soft gate that revokes sessions; there is no tenant-creation endpoint, so provision tenants out of band.
 - SAML configuration can be stored; a complete IdP ACS handshake is an operations task with your identity provider.
 
 ## Scores and Qiskit

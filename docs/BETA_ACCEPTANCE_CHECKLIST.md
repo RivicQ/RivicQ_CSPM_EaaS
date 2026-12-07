@@ -97,38 +97,49 @@ curl -fsS "$API/intelligence/scans/$SCAN_ID" -H "Authorization: Bearer $TOKEN" >
 - Export/report endpoints return supported artifacts (report/intelligence/CycloneDX where implemented).
 - Access with another tenant/user context to the same scan ID is denied or not found (tenant isolation preserved). `X-Tenant-ID` spoofing must not grant access.
 
-## 3. Invite and verified registration
+## 3. Invite, accept, and verified registration
 
-**Goal:** Confirm onboarding flows behave correctly when enabled/configured.
+**Goal:** Confirm native workspace onboarding behaves correctly.
 
 **Preconditions**
-- Registration/invite/verification settings enabled in the deployed environment.
-- Email delivery or a supported local verification mechanism available if verification is required.
+- An Admin session in the target tenant.
+- An approved manual channel to relay the single-use invitation token. No transactional email is configured.
 
-**Commands / checks (environment-specific)**
+**Commands / checks**
 ```bash
-# Example: register (endpoint/payload may vary by deployment)
-curl -i -sS -X POST "$API/auth/register" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"new-user@example.com","password":"<strong-password>","name":"Beta User"}'
-
-# Example: verify token/link flow when token is obtainable from configured dev/test channel
-curl -i -sS -X POST "$API/auth/verify" \
-  -H 'Content-Type: application/json' \
-  -d '{"token":"<verification-token>"}'
-
-# Example: invite/create-user admin flow if enabled
-curl -i -sS -X POST "$API/admin/invites" \
+# Admin invites a member into the admin's own tenant. The response carries the
+# one-time token because email delivery is not configured.
+INVITE_JSON=$(curl -fsS -X POST "$API/auth/workspace/users/invite" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"invitee@example.com","role":"analyst"}'
+  -d '{"name":"Beta User","email":"invitee@example.com","role":"analyst"}')
+echo "$INVITE_JSON"
+INVITE_TOKEN=$(echo "$INVITE_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["invite_token"])')
+USER_ID=$(echo "$INVITE_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["user"]["id"])')
+
+# The invitee accepts with a policy-compliant password.
+curl -i -sS -X POST "$API/auth/accept-invite" \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$INVITE_TOKEN\",\"password\":\"<strong-password>\"}"
+
+# The invitee can now sign in.
+curl -i -sS -X POST "$API/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"invitee@example.com","password":"<strong-password>"}'
+
+# Admin disables the account; existing sessions are revoked.
+curl -i -sS -X PATCH "$API/auth/workspace/users/$USER_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"disabled":true}'
 ```
 
 **Expected results**
-- Registration/invite requests succeed only with valid input and policy-compliant passwords.
-- Unverified accounts are restricted according to configuration; verified accounts can authenticate.
-- Invalid/expired verification or invite tokens are rejected with clear errors.
-- If email/invite infrastructure is not configured, mark this section **environment-gated** (not a product claim failure by itself).
+- The invite response is `201`, `delivery` is `manual`, and the token is shown once; the token is single-use and expires (`AUTH_INVITE_TTL`, default 7 days).
+- Login fails before acceptance, succeeds after acceptance, and fails again after disable.
+- Reused, expired, or invalid tokens return `400`; another tenant's user ID returns `404`; admin self-disable or self-demotion is refused.
+- Cross-tenant invites cannot be created with `X-Tenant-ID` or a different tenant context.
+- There is no email delivery and no tenant-creation endpoint; treat both as operator tasks, not product claims.
 
 ## 4. Tenant, role, and entitlement
 

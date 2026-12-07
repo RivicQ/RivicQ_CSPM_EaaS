@@ -1,6 +1,6 @@
 # Implementation status
 
-Evidence-based snapshot refreshed on the current integration branch during the 2026-12-04 pilot-hardening pass. The Pages pilot gate and composite build verification were added on 2026-11-14. The EaaS rows reflect the standalone build merged into `main` in `2720da2`. EaaS is a separate product surface: it does not change any CSPM result, pilot claim, or score. Classification:
+Evidence-based snapshot refreshed on the current integration branch during the 2026-12-07 pilot-hardening pass. The Pages pilot gate and composite build verification were added on 2026-11-14. The EaaS rows reflect the standalone build merged into `main` in `2720da2`. EaaS is a separate product surface: it does not change any CSPM result, pilot claim, or score. Classification:
 
 > Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
@@ -25,8 +25,10 @@ All rows in the table below are CSPM only; EaaS starts in the section after it.
 | JWT tenant_id; `X-Tenant-ID` ignored | VERIFIED | `internal/tenant/context.go` | — |
 | Bootstrap identity requires explicit non-default credentials | VERIFIED | `internal/authn/password.go`, `internal/api/shared/standard_auth.go`; `TestSeedBootstrapRejectsPublishedDefault`, `TestValidateBootstrapIdentity` | Test runtime is the only exemption |
 | Forced bootstrap password rotation | VERIFIED | `internal/authn/enforce.go`, `internal/authn/rotation_enforce_test.go`; `tests/integration/postgres_test.go` | Persist `must_change_password` across restarts and SQL stores |
+| Workspace invite, accept, role change, and disable | VERIFIED (LIMITED delivery) | `internal/authn/service.go`, `internal/authn/handlers.go`, `internal/authn/invite_test.go`; `web/src/pages/Admin.tsx`, `web/src/pages/AcceptInvite.tsx` | No transactional email or tenant-creation endpoint; tokens are relayed manually |
 | Enterprise auth before license | VERIFIED | `internal/api/enterprise/handlers.go`; `tests/integration/enterprise_boundary_test.go` | Keep `401` before `403` and cross-tenant `404` |
 | Current-tree secret scan | VERIFIED | `.gitleaks.toml`; `security-scan` in `.github/workflows/ci-cd.yml` | Historical commits still contain findings; do not rewrite history |
+| Scheduled security workflows | PARTIALLY_IMPLEMENTED | CodeQL 120-minute cap; DAST preflights its target and fails on ZAP failures; Snyk no longer swallows findings | Workflow edits are not hosted-run evidence until the next scheduled run passes |
 | CORS allow-list; localhost off in production env | VERIFIED | `internal/middleware/cors.go` + tests | Set `CORS_ORIGINS` per deploy |
 | Production refuse start without DB | VERIFIED | `internal/server/server.go` unless `RIVICQ_ALLOW_DEMO_MODE=1` | — |
 | Firmware / identity **static** analysis | PARTIALLY_IMPLEMENTED | CLI + API; no execution, no Infineon MCU, no private-key extract | Documented as static-only |

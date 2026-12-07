@@ -10,7 +10,7 @@ production-ready. See [EAAS_PRODUCT_STATUS.md](EAAS_PRODUCT_STATUS.md) and
 [EAAS_LIMITATIONS.md](EAAS_LIMITATIONS.md).
 
 Live gate: **https://rivicq.github.io/RivicQ_CSPM_EaaS/pilot/**
-Last reviewed: **2026-12-04** · Evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) ·
+Last reviewed: **2026-12-07** · Evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) ·
 Machine-readable manifest: [CAPABILITIES.yaml](CAPABILITIES.yaml)
 
 > Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
@@ -24,6 +24,7 @@ Machine-readable manifest: [CAPABILITIES.yaml](CAPABILITIES.yaml)
 | RSA-2048 classification | **READY** | Classified, not treated as automatically broken |
 | JWT tenant claim; `X-Tenant-ID` ignored | **READY** | Cross-tenant report access returns `404` |
 | Bootstrap credential hardening and forced rotation | **READY** | Explicit non-default bootstrap identity; first login must rotate the password before data-plane access |
+| Native workspace invites, role change, and disable | **LIMITED** | Admin issues a single-use tenant-scoped invite token, relays it through an approved manual channel, and can disable accounts (sessions revoked); no transactional email |
 | Enterprise auth-before-license ordering | **READY** | Unauthenticated requests return `401`; authenticated requests without a license return `403` |
 | CORS allow-list; production DB refusal | **READY** | Hosted API must set `CORS_ORIGINS` and `DATABASE_URL` |
 | Static GitHub Pages console, docs, maps, graph | **READY** | Labeled demo shell; no customer estate attached |
@@ -31,7 +32,7 @@ Machine-readable manifest: [CAPABILITIES.yaml](CAPABILITIES.yaml)
 | Qiskit posture scores | **LIMITED** | Local taxonomy only; not IBM Quantum jobs |
 | AI analysis and threat “ML” output | **LIMITED** | Template/heuristic output; do not present as trained AI |
 | Enterprise UUID tenant expand/contract | **PLANNED** | Existing TEXT tenant IDs only; do not mix UUID tenant data |
-| Supabase token exchange, memberships, invites, RLS | **PLANNED** | Not part of this pilot |
+| Supabase token exchange, memberships, RLS | **PLANNED** | Native invites exist; Supabase exchange and RLS are not part of this pilot |
 | Stripe checkout, subscriptions, trial quotas | **PLANNED** | Trials are manual and non-billed |
 | Event bus, continuous scans, runtime sensors | **PLANNED** | No real-time claims |
 | Live multi-cloud/HSM connectors | **BLOCKED** | Requires customer credentials and a deployed connector |
@@ -72,6 +73,7 @@ operations. EaaS CI is path-filtered gofmt/vet/build/test with no deploy gate. D
 - That firmware analysis extracts protected keys, flashes devices, or attests silicon.
 - That template or heuristic output is a trained AI model.
 - That real-time detection, continuous scanning, or runtime sensors are available.
+- That invitation emails are delivered automatically; the API returns a one-time token for manual relay because no transactional email provider is configured.
 - That EaaS is production-ready, Postgres-backed, hosted on Pages, or covered by this gate.
 - That EaaS plan flags (SSO, HSM, audit log, advanced analytics) are enforced features.
 - That EaaS PQC operations are validated or certified, or that SLH-DSA is available.

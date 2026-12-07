@@ -7,7 +7,7 @@
 schema: rivicq.capabilities/v1
 product: RivicQ CSPM
 edition: community
-last_reviewed: "2026-12-04"
+last_reviewed: "2026-12-07"
 current_status: "PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION."
 next_move: "Validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap."
 status_source: docs/IMPLEMENTATION_STATUS.md
@@ -102,6 +102,14 @@ features:
     evidence: "internal/authn/password.go; internal/authn/enforce.go; internal/authn/rotation_enforce_test.go"
     pilot_use: "Supply an explicit non-default bootstrap identity; rotate the password on first login before data-plane access."
     limitation: "Test runtime is exempt; production and shared environments are not."
+
+  - id: workspace-invites
+    name: "Tenant-scoped workspace invites, role change, and account disable"
+    status: limited
+    surfaces: [api]
+    evidence: "internal/authn/service.go (InviteUser/AcceptInvite/UpdateWorkspaceUser); internal/authn/invite_test.go; web/src/pages/Admin.tsx; web/src/pages/AcceptInvite.tsx"
+    pilot_use: "An admin invites a member into the admin's own tenant, relays the single-use token through an approved manual channel, and can change roles or disable accounts."
+    limitation: "No transactional email delivery and no tenant-creation endpoint; operators must relay tokens and provision tenants out of band. Disable is a soft gate that revokes sessions."
 
   - id: enterprise-authz-order
     name: "Enterprise auth-before-license and tenant scoping"
