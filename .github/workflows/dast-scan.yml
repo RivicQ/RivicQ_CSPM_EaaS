@@ -5,6 +5,15 @@ on:
     - cron: '0 3 * * *' # daily at 03:00 UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  # Set the repository variable DAST_TARGET_URL to the deployed surface under
+  # test. The public static Pages demo is the default because it is always
+  # reachable; a database-backed API should override it.
+  DAST_TARGET_URL: ${{ vars.DAST_TARGET_URL || 'https://rivicq.github.io/RivicQ_CSPM_EaaS/' }}
+
 jobs:
   zap-scan:
     name: ZAP Baseline Scan
@@ -13,12 +22,36 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run OWASP ZAP Baseline Scan
+      - name: Verify target is reachable
         run: |
-          docker run --rm -v $(pwd):/zap/wrk:rw -t owasp/zap2docker-stable zap-baseline.py -t https://staging.cryptobom.io -r zap-report.html || true
+          curl -fsS --retry 3 --max-time 20 "$DAST_TARGET_URL" > /dev/null
+          echo "Scanning $DAST_TARGET_URL"
+
+      - name: Run OWASP ZAP Baseline Scan
+        id: zap
+        run: |
+          set +e
+          docker run --rm -v "$(pwd):/zap/wrk:rw" -t owasp/zap2docker-stable \
+            zap-baseline.py -t "$DAST_TARGET_URL" -r zap-report.html -J zap-report.json
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ge 2 ]; then
+            echo "ZAP reported failures (exit $code). See the uploaded report."
+            exit "$code"
+          fi
+          if [ "$code" -eq 1 ]; then
+            # Warnings are real findings, not a pass: surface them in the run
+            # summary and annotation while keeping the scheduled job honest.
+            echo "::warning::ZAP reported warnings for $DAST_TARGET_URL; review the uploaded report."
+          fi
+          exit 0
 
       - name: Upload DAST Report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zap-report
-          path: zap-report.html
+          path: |
+            zap-report.html
+            zap-report.json
+          if-no-files-found: error

@@ -50,7 +50,7 @@ jobs:
 
       - name: Snyk Code test
         if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk code test --sarif > snyk-code.sarif || true
+        run: snyk code test --sarif > snyk-code.sarif
 
       - name: Snyk Open Source monitor
         if: ${{ env.SNYK_TOKEN != '' }}
@@ -58,7 +58,7 @@ jobs:
 
       - name: Snyk IaC test and report
         if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk iac test --report || true
+        run: snyk iac test
 
       - name: Build OSS image for container scan
         if: ${{ env.SNYK_TOKEN != '' }}
@@ -69,7 +69,7 @@ jobs:
         run: snyk container monitor ${{ github.repository }}:oss-ci --file=deploy/docker/Dockerfile.oss
 
       - name: Upload Snyk Code results to GitHub Code Scanning
-        if: ${{ env.SNYK_TOKEN != '' }}
+        if: ${{ always() && env.SNYK_TOKEN != '' }}
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: snyk-code.sarif
