@@ -27,6 +27,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const AcceptInvite = lazy(() => import('./pages/AcceptInvite'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const EditionSwitcher = lazy(() => import('./pages/EditionSwitcher'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -77,6 +78,7 @@ const PqcPublic = lazy(() => import('./pages/PqcPublic'));
 const EnterprisePublic = lazy(() => import('./pages/EnterprisePublic'));
 const SecurityPublic = lazy(() => import('./pages/SecurityPublic'));
 const ArchifyMaps = lazy(() => import('./pages/ArchifyMaps'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 const LogoutRedirect: React.FC = () => {
   const { logout } = useAuth();
@@ -191,6 +193,7 @@ const App: React.FC = () => {
                 <Route path="/register" element={wrap(Register, 'Register')} />
                 <Route path="/forgot-password" element={wrap(ForgotPassword, 'ForgotPassword')} />
                 <Route path="/reset-password" element={wrap(ResetPassword, 'ResetPassword')} />
+                <Route path="/accept-invite" element={wrap(AcceptInvite, 'AcceptInvite')} />
                 <Route path="/verify-email" element={wrap(VerifyEmail, 'VerifyEmail')} />
                 <Route path="/oauth/callback" element={wrap(OAuthCallback, 'OAuthCallback')} />
                 <Route path="/switcher" element={wrap(EditionSwitcher, 'EditionSwitcher')} />
@@ -252,7 +255,7 @@ const App: React.FC = () => {
                   <Route path="modules" element={<RequireEnterprise>{wrap(PlatformModules, 'PlatformModules')}</RequireEnterprise>} />
                   <Route path="modules/:moduleId" element={<RequireEnterprise>{wrap(SecurityModulePage, 'SecurityModule')}</RequireEnterprise>} />
                 </Route>
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={wrap(NotFound, 'NotFound')} />
               </Routes>
               </DemoTrailProvider>
             </BrowserRouter>

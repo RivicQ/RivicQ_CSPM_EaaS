@@ -168,8 +168,17 @@ export const authService = {
 
   workspaceUsers: () => api.get('/auth/workspace/users'),
 
+  inviteWorkspaceUser: (data: { name: string; email: string; role: string }) =>
+    api.post('/auth/workspace/users/invite', data),
+
+  updateWorkspaceUser: (id: string, data: { role?: string; disabled?: boolean }) =>
+    api.patch(`/auth/workspace/users/${id}`, data),
+
   updateWorkspaceUserRole: (id: string, role: string) =>
     api.patch(`/auth/workspace/users/${id}/role`, { role }),
+
+  acceptInvite: (token: string, password: string) =>
+    api.post('/auth/accept-invite', { token, password }),
 
   editions: () => api.get('/auth/editions'),
 

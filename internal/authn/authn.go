@@ -44,6 +44,7 @@ const (
 	PurposeVerifyEmail   TokenPurpose = "verify_email"
 	PurposeResetPassword TokenPurpose = "reset_password"
 	PurposeMFAChallenge  TokenPurpose = "mfa_challenge"
+	PurposeInvite        TokenPurpose = "workspace_invite"
 )
 
 // Sentinel errors. Handlers translate these to HTTP status codes and the
@@ -64,6 +65,7 @@ var (
 	ErrSessionExpired     = errors.New("session expired")
 	ErrReuseDetected      = errors.New("refresh token reuse detected")
 	ErrDemoDisabled       = errors.New("demo mode is disabled")
+	ErrTenantRequired     = errors.New("tenant is required")
 )
 
 // User is an authenticatable principal.

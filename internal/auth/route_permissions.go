@@ -110,6 +110,7 @@ var exactPathPermissions = map[string]Permission{
 	"/auth/forgot-password": "",
 	"/auth/reset-password":  "",
 	"/auth/verify-email":    "",
+	"/auth/accept-invite":   "",
 	"/auth/change-password": "",
 	"/auth/mfa/setup":       "",
 	"/auth/mfa/verify":      "",
@@ -119,7 +120,9 @@ var exactPathPermissions = map[string]Permission{
 	// Users revoke their own sessions; handler-level checks enforce ownership.
 	"/auth/sessions":     "",
 	"/auth/sessions/:id": "",
-	// Changing another user's role is an administrative act.
+	// Managing another workspace member is an administrative act.
+	"/auth/workspace/users/invite":   PermUsersManage,
+	"/auth/workspace/users/:id":      PermUsersManage,
 	"/auth/workspace/users/:id/role": PermUsersManage,
 
 	"/scan":             PermScansStart,

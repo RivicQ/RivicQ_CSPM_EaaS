@@ -80,6 +80,7 @@ func (h *Handlers) RegisterRoutes(auth *gin.RouterGroup) {
 
 	auth.GET("/verify-email", h.VerifyEmail)
 	auth.POST("/verify-email", h.VerifyEmail)
+	auth.POST("/accept-invite", h.AcceptInvite)
 
 	auth.GET("/sessions", h.svc.AuthenticateMiddleware(), h.ListSessions)
 	auth.DELETE("/sessions/:id", h.svc.AuthenticateMiddleware(), h.RevokeSession)
@@ -90,6 +91,8 @@ func (h *Handlers) RegisterRoutes(auth *gin.RouterGroup) {
 	ws.Use(h.svc.AuthenticateMiddleware(), h.svc.RequireRole(RoleAdmin))
 	{
 		ws.GET("/users", h.ListWorkspaceUsers)
+		ws.POST("/users/invite", h.InviteWorkspaceUser)
+		ws.PATCH("/users/:id", h.PatchWorkspaceUser)
 		ws.PATCH("/users/:id/role", h.PatchWorkspaceRole)
 	}
 }
@@ -100,6 +103,8 @@ type userResponse struct {
 	Email              string `json:"email"`
 	Role               string `json:"role,omitempty"`
 	MustChangePassword bool   `json:"must_change_password"`
+	EmailVerified      bool   `json:"email_verified"`
+	Disabled           bool   `json:"disabled"`
 }
 
 func toUserResponse(u *User) userResponse {
@@ -112,6 +117,8 @@ func toUserResponse(u *User) userResponse {
 		Email:              u.Email,
 		Role:               string(u.Role),
 		MustChangePassword: u.MustChangePassword,
+		EmailVerified:      u.EmailVerified,
+		Disabled:           u.Disabled,
 	}
 }
 
@@ -227,6 +234,38 @@ func (h *Handlers) VerifyEmail(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Email verified. You can sign in."})
+}
+
+// AcceptInvite handles POST /auth/accept-invite. It is public because the
+// invitation token is the credential; the invited user has no session yet.
+func (h *Handlers) AcceptInvite(c *gin.Context) {
+	var req struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "token and password are required"})
+		return
+	}
+	req.Token = strings.TrimSpace(req.Token)
+	if req.Token == "" || req.Password == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "token and password are required"})
+		return
+	}
+	u, err := h.svc.AcceptInvite(c.Request.Context(), req.Token, req.Password)
+	if err != nil {
+		status := statusForError(err)
+		if errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrTokenUsed) {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": messageForError(err)})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"status":  "accepted",
+		"email":   u.Email,
+		"message": "Invitation accepted. Sign in with your new password.",
+	})
 }
 
 // Refresh handles POST /auth/refresh.
@@ -542,6 +581,84 @@ func (h *Handlers) ListWorkspaceUsers(c *gin.Context) {
 		out = append(out, toUserResponse(u))
 	}
 	c.JSON(http.StatusOK, gin.H{"users": out, "tenant_id": CurrentTenantID(c)})
+}
+
+// InviteWorkspaceUser handles POST /auth/workspace/users/invite. The caller is
+// an admin in the target tenant; the route group and permission model enforce
+// that. The response carries the one-time token because no transactional email
+// provider is configured, and says so explicitly instead of claiming delivery.
+func (h *Handlers) InviteWorkspaceUser(c *gin.Context) {
+	var req struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "name, email, and role are required"})
+		return
+	}
+	raw := strings.ToLower(strings.TrimSpace(req.Role))
+	switch raw {
+	case "viewer", "analyst", "operator", "admin":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "role must be viewer, analyst, operator, or admin"})
+		return
+	}
+	user, token, err := h.svc.InviteUser(c.Request.Context(), CurrentTenantID(c), req.Name, req.Email, normalizeRole(raw))
+	if err != nil {
+		h.logger.WithError(err).Warn("workspace invite failed")
+		if errors.Is(err, ErrEmailTaken) {
+			// Registration deliberately returns 202 to avoid enumerating
+			// accounts, but a workspace admin already knows the membership
+			// set. Return a real conflict so the console does not treat a
+			// failed invite as success.
+			c.JSON(http.StatusConflict, gin.H{"error": "A user with this email already exists."})
+			return
+		}
+		c.JSON(statusForError(err), gin.H{"error": messageForError(err)})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"user":         toUserResponse(user),
+		"invite_token": token,
+		"delivery":     "manual",
+		"message":      "Email delivery is not configured. Deliver this single-use invitation token through an approved channel. It expires automatically.",
+	})
+}
+
+// PatchWorkspaceUser handles PATCH /auth/workspace/users/:id for role and/or
+// disabled state. It is tenant-scoped and refuses self-lockout.
+func (h *Handlers) PatchWorkspaceUser(c *gin.Context) {
+	var req struct {
+		Role     *string `json:"role"`
+		Disabled *bool   `json:"disabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || (req.Role == nil && req.Disabled == nil) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "role or disabled is required"})
+		return
+	}
+	var role *Role
+	if req.Role != nil {
+		raw := strings.ToLower(strings.TrimSpace(*req.Role))
+		switch raw {
+		case "viewer", "analyst", "operator", "admin":
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "role must be viewer, analyst, operator, or admin"})
+			return
+		}
+		normalized := normalizeRole(raw)
+		role = &normalized
+	}
+	user, err := h.svc.UpdateWorkspaceUser(c.Request.Context(), CurrentTenantID(c), c.Param("id"), CurrentUserID(c), role, req.Disabled)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"user": toUserResponse(user)})
 }
 
 // PatchWorkspaceRole handles PATCH /auth/workspace/users/:id/role.

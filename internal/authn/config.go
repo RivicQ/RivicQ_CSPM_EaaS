@@ -20,6 +20,7 @@ type Config struct {
 	RefreshTTL          time.Duration
 	ResetTTL            time.Duration
 	VerifyTTL           time.Duration
+	InviteTTL           time.Duration
 	MFASessionTTL       time.Duration
 	MaxFailedLogins     int
 	LoginLockout        time.Duration
@@ -57,6 +58,7 @@ func LoadConfig() (Config, error) {
 		RefreshTTL:          durationFromEnv("AUTH_REFRESH_TTL", 7*24*time.Hour),
 		ResetTTL:            durationFromEnv("AUTH_RESET_TTL", 30*time.Minute),
 		VerifyTTL:           durationFromEnv("AUTH_VERIFY_TTL", 24*time.Hour),
+		InviteTTL:           durationFromEnv("AUTH_INVITE_TTL", 7*24*time.Hour),
 		MFASessionTTL:       durationFromEnv("AUTH_MFA_SESSION_TTL", 10*time.Minute),
 		MaxFailedLogins:     intFromEnv("AUTH_MAX_FAILED_LOGINS", defaultMaxFailedLogs),
 		LoginLockout:        durationFromEnv("AUTH_LOGIN_LOCKOUT", defaultLoginLockout),
