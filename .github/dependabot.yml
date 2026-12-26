@@ -9,6 +9,12 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/cmd/scanner"
+      - "/deploy/docker"
+      - "/deploy/enterprise/docker"
+      - "/deploy/oss/docker"
+      - "/revenueos"
+      - "/web"
     schedule:
       interval: "weekly"
