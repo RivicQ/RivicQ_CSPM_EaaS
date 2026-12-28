@@ -5,20 +5,66 @@ on:
     - cron: '0 3 * * *' # daily at 03:00 UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  configuration:
+    name: Check approved staging scan target
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.target.outputs.configured }}
+    steps:
+      - id: target
+        env:
+          DAST_TARGET_URL: ${{ vars.DAST_TARGET_URL }}
+        run: |
+          if [ -z "$DAST_TARGET_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::DAST skipped. Configure DAST_TARGET_URL with an approved staging URL."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          target = urlsplit(os.environ["DAST_TARGET_URL"])
+          if target.scheme != "https" or not target.hostname or target.username or target.password or target.query or target.fragment:
+              raise SystemExit("DAST_TARGET_URL must be an HTTPS staging URL without credentials, query or fragment.")
+          PY
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
   zap-scan:
     name: ZAP Baseline Scan
+    needs: configuration
+    if: needs.configuration.outputs.configured == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Run OWASP ZAP Baseline Scan
+        env:
+          DAST_TARGET_URL: ${{ vars.DAST_TARGET_URL }}
         run: |
-          docker run --rm -v $(pwd):/zap/wrk:rw -t owasp/zap2docker-stable zap-baseline.py -t https://staging.cryptobom.io -r zap-report.html || true
+          report_dir="$RUNNER_TEMP/zap-report"
+          install -d -m 0777 "$report_dir"
+          status=0
+          docker run --rm -v "$report_dir:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t "$DAST_TARGET_URL" -r zap-report.html || status=$?
+          if [ ! -s "$report_dir/zap-report.html" ]; then
+            echo "::error::DAST did not produce a report. Review the scanner logs."
+            exit 1
+          fi
+          case "$status" in
+            0) echo "Baseline scan completed." ;;
+            1|2) echo "::error::DAST reported findings requiring review."; exit "$status" ;;
+            *) echo "::error::DAST could not complete (exit $status)."; exit "$status" ;;
+          esac
 
-      - name: Upload DAST Report
+      - name: Upload DAST report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zap-report
-          path: zap-report.html
+          path: ${{ runner.temp }}/zap-report/zap-report.html
+          if-no-files-found: error
+          retention-days: 3
