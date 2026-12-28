@@ -22,6 +22,8 @@ jobs:
           cache: false
       - name: Resolve targeted security updates
         run: |
+          go get go@1.26.12
+          go version
           go get golang.org/x/net@v0.64.0 \
             go.opentelemetry.io/otel@v1.47.0 \
             go.opentelemetry.io/otel/sdk@v1.47.0 \
