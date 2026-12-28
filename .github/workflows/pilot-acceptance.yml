@@ -1,0 +1,57 @@
+name: Controlled pilot acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli-acceptance:
+    name: Pilot fixture and CLI exit codes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and test the local scanner
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/rivicq" ./cmd/rivicq
+          status=0
+          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --include-fixtures --fail-on BLOCK --format json > "$RUNNER_TEMP/pilot-cbom.json" || status=$?
+          test "$status" -eq 1
+          python3 -m json.tool "$RUNNER_TEMP/pilot-cbom.json" > /dev/null
+          status=0
+          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --fail-on BOGUS || status=$?
+          test "$status" -eq 2
+
+  demo-pages:
+    name: Pilot static demo and docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            fabric/package-lock.json
+      - name: Build the composite site with demo settings
+        env:
+          REACT_APP_EDITION: community
+          REACT_APP_API_URL: ''
+          GENERATE_SOURCEMAP: 'false'
+        run: bash scripts/build-pages.sh
+      - name: Check the static pilot build
+        run: bash scripts/verify-pages-build.sh
