@@ -53,6 +53,7 @@
       </p>
     </footer>
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+    <script src="assets/purify.min.js"></script>
     <script>
       const ALLOWED = new Set([
         "ALPHA_BETA_TEST_REPORT.md",
@@ -121,32 +122,57 @@
       ]);
       const params = new URLSearchParams(location.search);
       const requested = params.get("doc") || "CLIENT_ARCHITECTURE.md";
-      const doc = ALLOWED.has(requested) ? requested : "";
+      const doc = Array.from(ALLOWED).find(function (name) { return name === requested; }) || "";
       const body = document.getElementById("doc-body");
       const kicker = document.getElementById("doc-kicker");
       const raw = document.getElementById("raw-link");
+      function showError(message) {
+        const p = document.createElement("p");
+        const link = document.createElement("a");
+        link.href = "index.html";
+        link.textContent = "docs hub";
+        p.append(message + " Open the ", link, ".");
+        body.replaceChildren(p);
+        raw.removeAttribute("href");
+      }
       if (!doc) {
-        body.innerHTML = "<p>That document is not on the published Pages set. Return to the <a href=\"index.html\">docs hub</a>.</p>";
+        showError("That document is not on the published Pages set.");
       } else {
         kicker.textContent = "Documentation · " + doc;
         document.title = doc + " — RivicQ documentation";
-        raw.href = doc;
-        fetch(doc)
+        const docUrl = new URL(doc, new URL("./", location.href));
+        raw.href = docUrl.href;
+        fetch(docUrl.href, { redirect: "error" })
           .then(function (res) {
             if (!res.ok) throw new Error("missing");
             return res.text();
           })
           .then(function (md) {
-            body.innerHTML = window.marked.parse(md, { gfm: true, breaks: false });
+            // Marked renders Markdown but does not sanitize HTML.
+            // Fail closed rather than display HTML if the pinned sanitizer is unavailable.
+            if (!window.DOMPurify || !window.DOMPurify.isSupported || !window.marked) {
+              throw new Error("Safe Markdown renderer unavailable");
+            }
+            const safe = window.DOMPurify.sanitize(window.marked.parse(md, { gfm: true, breaks: false }), {
+              USE_PROFILES: { html: true },
+              FORBID_TAGS: ["style", "iframe", "object", "embed", "form"],
+              FORBID_ATTR: ["style", "srcset"],
+              RETURN_DOM_FRAGMENT: true,
+            });
+            if (!safe) throw new Error("Safe Markdown rendering failed");
+            body.replaceChildren(safe);
             body.querySelectorAll("a[href$='.md']").forEach(function (a) {
               var href = a.getAttribute("href") || "";
-              var name = href.replace(/^\.\.\//, "").split("/").pop();
-              if (name && ALLOWED.has(name)) a.setAttribute("href", "read.html?doc=" + encodeURIComponent(name));
-              else if (name && ALLOWED.has(href)) a.setAttribute("href", "read.html?doc=" + encodeURIComponent(href));
+              // Rewrite published relative docs only, not absolute URLs.
+              if (/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(href)) return;
+              const name = href.replace(/^\.\.\//, "").split("/").pop();
+              const target = Array.from(ALLOWED).find(function (file) { return file === href; }) ||
+                Array.from(ALLOWED).find(function (file) { return file === name; });
+              if (target) a.setAttribute("href", "read.html?doc=" + encodeURIComponent(target));
             });
           })
           .catch(function () {
-            body.innerHTML = "<p>Could not load " + doc + ". Open the <a href=\"index.html\">docs hub</a>.</p>";
+            showError("Could not load " + doc + ".");
           });
       }
     </script>
