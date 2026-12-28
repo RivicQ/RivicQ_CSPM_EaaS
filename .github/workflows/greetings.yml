@@ -1,16 +1,27 @@
 name: Greetings
 
-on: [pull_request_target, issues]
+on:
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened]
+
+permissions: {}
 
 jobs:
   greeting:
+    # Forks and Dependabot have read-only tokens. Never check out contributor code.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
       pull-requests: write
     steps:
-    - uses: actions/first-interaction@v1
-      with:
-        repo-token: ${{ secrets.GITHUB_TOKEN }}
-        issue-message: "Message that will be displayed on users' first issue"
-        pr-message: "Message that will be displayed on users' first pull request"
+      - uses: actions/first-interaction@3c71ce730280171fd1cfb57c00c774f8998586f7 # v1
+        with:
+          repo-token: ${{ github.token }}
+          issue-message: "Thanks for opening your first issue with RivicQ. Please keep credentials and customer data out of public reports."
+          pr-message: "Thanks for your first contribution to RivicQ. Please include a summary of the change and how you tested it."
