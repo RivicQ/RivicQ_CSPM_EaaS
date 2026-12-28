@@ -93,6 +93,8 @@ required_files=(
   "docs/read.html"
   "docs/assets/horizon-docs.css"
   "docs/assets/theme.js"
+  "docs/assets/purify.min.js"
+  "docs/assets/DOMPurify-LICENSE.txt"
   "docs/assets/rivicq-mark.svg"
   "docs/README.md"
   "docs/ALPHA_BETA_TEST_REPORT.md"
