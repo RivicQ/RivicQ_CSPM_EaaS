@@ -9,22 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  validate-charts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 7d1659c09dafc6a57417c747f6aca379147c232e
-          persist-credentials: false
-      - uses: azure/setup-helm@v4
-      - name: Lint all three CSPM charts without connecting to a cluster
-        run: |
-          failed=0
-          for chart in deploy/helm/cryptobom-{enterprise,oss,saas}; do
-            helm lint "$chart" || failed=1
-          done
-          exit "$failed"
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -32,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {area: revenueos, node: '24.x', name: revenueos}
+          - {area: web, node: '20.x', name: web}
     defaults:
       run:
         working-directory: ${{ matrix.area }}
@@ -47,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '24.x'
           package-manager-cache: false
       - name: Generate a candidate from the checked-in dependency definitions
         env:
@@ -55,11 +39,9 @@ jobs:
           npm_config_fund: 'false'
         run: |
           set -eo pipefail
-          npm pkg set 'devDependencies.vitest=^4.0.0'
-          npm install --package-lock-only --no-audit
-          version=$(node -p "require('./package-lock.json').packages['node_modules/vitest'].version")
-          npm pkg set "devDependencies.vitest=$version"
-          npm install --package-lock-only --no-audit
+          npm pkg set overrides.websocket-driver=0.8.3 overrides.dompurify=3.5.2
+          npm install --package-lock-only --no-audit --save-exact axios@1.23.0 react-router-dom@6.30.6
+          npm update --package-lock-only --no-audit minimatch underscore
           npm audit fix --package-lock-only --json > "$RUNNER_TEMP/fix.json" || test "$?" -eq 1
           npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
           node - "$RUNNER_TEMP/audit.json" <<'JS'
@@ -77,18 +59,37 @@ jobs:
           JS
           git diff --stat
           sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
       - name: Verify clean locked installation
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run RevenueOS checks without a live database or email
-        if: matrix.name == 'revenueos'
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
+      - name: Verify web compilation and regression suite
+        if: matrix.name == 'web'
         run: |
-          npm run db:generate
-          npm run typecheck
+          npm run type-check
           npm run lint
-          npm test
-          npm run build
+          CI=true npm test -- --runInBand
+          CI=false npm run build
+          test -s build/index.html
+          test -s node_modules/marked/lib/marked.umd.js
+      - name: Exercise the WebSocket adapter without network services
+        run: |
+          node <<'JS'
+          const a = require('node:assert/strict');
+          const ws = require('websocket-driver');
+          const client = ws.client('ws://localhost/test');
+          const server = ws.server();
+          client.io.pipe(server.io).pipe(client.io);
+          let received = false;
+          server.on('connect', () => server.start());
+          server.on('message', e => server.text(e.data));
+          client.on('open', () => client.text('local-only'));
+          client.on('message', e => {a.equal(e.data,'local-only'); received=true; client.close();});
+          process.on('beforeExit',()=>a.equal(received,true));
+          client.start();
+          JS
       - name: Confirm manifests are unchanged by tests
         run: |
           sha256sum --check "$RUNNER_TEMP/expected"
