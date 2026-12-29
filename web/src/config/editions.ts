@@ -30,10 +30,7 @@ export const isEnterpriseEdition = (edition: Edition): boolean =>
   edition === 'enterprise';
 
 function detectBaseURL(): string {
-  try {
-    const stored = localStorage.getItem('api_base_url');
-    if (stored) return normalizeAPIBaseURL(stored);
-  } catch {}
+  // Authentication may only use build configuration or live edition discovery.
   const env = process.env.REACT_APP_API_URL;
   if (env) return normalizeAPIBaseURL(env);
   return API_PREFIX;
@@ -54,9 +51,6 @@ export function getAPIBaseURL(): string {
 
 export function setAPIBaseURL(url: string): void {
   apiBaseURL = normalizeAPIBaseURL(url);
-  try {
-    localStorage.setItem('api_base_url', url);
-  } catch {}
 }
 
 export const COMMUNITY_CONFIG = {
