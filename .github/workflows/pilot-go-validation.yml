@@ -1,4 +1,4 @@
-name: Controlled pilot integration (read-only)
+name: Browser session compatibility (read-only)
 
 on:
   push:
@@ -9,254 +9,622 @@ permissions:
   contents: read
 
 jobs:
-  combined:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 16710a817687f4e4fa9f7cf3ee46a3f8204c381a
-          fetch-depth: 30
+          ref: bc5f3a7f669a07d7c571d0115349ee1913b0d225
           persist-credentials: false
-      - name: Apply only the second review branch in the temporary runner
-        run: |
-          set -eo pipefail
-          base=3765b43082b2d37698223930c80d785786364fc8
-          security=93834632ca9609afdad91252c4b3fbcdc2e2a8f1
-          git fetch --no-tags --depth=30 origin "$security"
-          test "$(git merge-base HEAD "$security")" = "$base"
-          git diff --binary "$base" "$security" > "$RUNNER_TEMP/security.patch"
-          git apply --check "$RUNNER_TEMP/security.patch"
-          git apply --index "$RUNNER_TEMP/security.patch"
-          git diff --cached --check
-          git diff --cached --stat
-          test "$(git hash-object go.mod)" = 4f63f38e68202cb7cb54e0afb3a9ce77b4dbf963
-          test "$(git hash-object go.sum)" = 21dd892f1731f706ca26ee8d50f23c34a7c3d500
-          sha256sum -c <<'FILES'
-          47871a4ca728df06d3bbd9a64374bd46ab203d35447890bc6e067d19060d2280  fabric/package.json
-          e48a61d74096334a53f797a3e8e4e7c61d4d04e1733126641269ef372546f4e5  fabric/package-lock.json
-          47d6b47563f85a473c20935a390ebfd95471e71b63dfc5723509bc24f9d8f378  integrations/convex/package.json
-          024aaa42f7cdea2dca03b8b15d69b89d2a695ef4f42d7d34164f78d660bbe684  integrations/convex/package-lock.json
-          9783c709fe5840565b8577d5bfad5c012cfe6d4edd472839ec474f0238e0b768  revenueos/package.json
-          669498ea7ba3f7ef5f8364c4ca389b5e62cf25f45c0f0e192617a2d45343f619  revenueos/package-lock.json
-          040245a5cf232727cb2ddca1757fe5701fdfb4ffb6f2362a5cb85f466aa9296d  web/package.json
-          9426af43b04e6aa2f551fd3022676e301c01cdd9808953d59682d7bb102021cb  web/package-lock.json
-          FILES
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '20.x'
           package-manager-cache: false
-      - name: Check registration and host routing
+      - name: Stage a candidate on this runner only
         run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import vm from 'node:vm';
-          import { buildTenantSafeOrganizationName } from './revenueos/lib/registration.ts';
-          const samples = [undefined, '', '!', '---Acme--Corp---', 'a'.repeat(40), 'Béta💡'];
-          const expected = ['owner','tenant','tenant','acme-corp','a'.repeat(32),'b-ta'];
-          samples.forEach((s,i) => assert.equal(buildTenantSafeOrganizationName(s,'owner@example.test').slice(0,-9), expected[i]));
-          assert.equal(buildTenantSafeOrganizationName('-'.repeat(200000)+'A'+'-'.repeat(200000),'owner@example.test').slice(0,-9),'a');
-          const js = fs.readFileSync('marketing/js/main.js','utf8');
-          for (const [hostname,pathname,port,expected] of [
-            ['rivicq.github.io','/RivicQ_CSPM_EaaS/marketing/','','/RivicQ_CSPM_EaaS'],
-            ['github.io.example.test','/repo/','','/platform'],
-            ['notgithub.io','/repo/','','/platform'],
-            ['localhost','/','5500','http://localhost:3000/platform'],
-            ['rivicq.example.test','/','','/platform']
-          ]) {
-            const el = { dataset: { platformPath: '' } };
-            vm.runInNewContext(js, { window: { location: { hostname,pathname,port } }, document: {
-              getElementById: () => null, querySelectorAll: s => s === '[data-platform-link]' ? [el] : []
-            } });
-            assert.equal(el.href, expected);
-          }
-          console.log('Registration and marketing routing regression checks passed.');
-          JS
-      - name: Verify the assembled static site and sanitizer assets
+          cat > "$RUNNER_TEMP/session.patch" <<'REVIEW'
+          --- a/web/src/config/editions.ts
+          +++ b/web/src/config/editions.ts
+          @@ -30,10 +30,7 @@
+             edition === 'enterprise';
+           
+           function detectBaseURL(): string {
+          -  try {
+          -    const stored = localStorage.getItem('api_base_url');
+          -    if (stored) return normalizeAPIBaseURL(stored);
+          -  } catch {}
+          +  // Authentication may only use build configuration or live edition discovery.
+             const env = process.env.REACT_APP_API_URL;
+             if (env) return normalizeAPIBaseURL(env);
+             return API_PREFIX;
+          @@ -54,9 +51,6 @@
+           
+           export function setAPIBaseURL(url: string): void {
+             apiBaseURL = normalizeAPIBaseURL(url);
+          -  try {
+          -    localStorage.setItem('api_base_url', url);
+          -  } catch {}
+           }
+           
+           export const COMMUNITY_CONFIG = {
+          --- a/web/src/services/api.ts
+          +++ b/web/src/services/api.ts
+          @@ -19,28 +19,43 @@
+             api.defaults.baseURL = getAPIBaseURL();
+           }
+           
+          -function shouldAttachAuthToken(url?: string): boolean {
+          -  const base = getAPIBaseURL();
+          -  if (!url) return true;
+          -  if (url.startsWith('/')) return true;
+          +// Bearer credentials live only in this page. Never persist them in web storage.
+          +let currentAccess: string | null = null;
+          +let currentRefresh: string | null = null;
+          +
+          +export function setSessionCredentials(access: string | null, refresh?: string | null): void {
+          +  if (!access || isClientDemoToken(access)) {
+          +    currentAccess = null;
+          +    currentRefresh = null;
+          +    return;
+          +  }
+          +  if (access !== currentAccess || refresh !== undefined) currentRefresh = refresh || null;
+          +  currentAccess = access;
+          +}
+          +
+          +function acceptsBearer(url: string, baseURL: string): boolean {
+             try {
+          -    const target = new URL(url, window.location.origin);
+          -    if (base.startsWith('/')) {
+          -      return target.origin === window.location.origin;
+          -    }
+          -    const allowed = new URL(base, window.location.origin);
+          -    return target.origin === allowed.origin;
+          +    const allowed = new URL(getAPIBaseURL(), window.location.origin);
+          +    const base = new URL(baseURL, window.location.origin);
+          +    if (base.origin !== allowed.origin || base.pathname !== allowed.pathname) return false;
+          +    if (!/^https?:$/.test(base.protocol) || base.username || base.password) return false;
+          +    if (window.location.protocol === 'https:' && base.protocol !== 'https:') return false;
+          +    if (url.startsWith('//') || url.includes('\\')) return false;
+          +    const target = new URL(axios.getUri({ baseURL: base.href, url }), base);
+          +    const prefix = base.pathname.replace(/\/+$/, '');
+          +    return target.origin === base.origin &&
+          +      (target.pathname === prefix || target.pathname.startsWith(prefix + '/'));
+             } catch {
+               return false;
+             }
+           }
+           
+           api.interceptors.request.use((config) => {
+          -  const token = localStorage.getItem('auth_token');
+          -  if (token && !isClientDemoToken(token) && shouldAttachAuthToken(config.url)) {
+          -    config.headers.Authorization = `Bearer ${token}`;
+          -  } else if (config.headers) {
+          -    delete (config.headers as any).Authorization;
+          +  const baseURL = config.baseURL || getAPIBaseURL();
+          +  if (!acceptsBearer(config.url || '', baseURL)) {
+          +    config.headers.delete('Authorization');
+          +  } else if (!config.headers.has('Authorization') && currentAccess) {
+          +    config.headers.Authorization = `Bearer ${currentAccess}`;
+             }
+             return config;
+           });
+          @@ -49,11 +64,15 @@
+             (response) => response,
+             (error) => {
+               const url = error?.config?.url || '';
+          -    const isAuthCall = /\/auth\/(login|register|mfa|refresh|demo|me|forgot-password|reset-password|providers|editions)/.test(url);
+          -    const demoSession = localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(localStorage.getItem('auth_token'));
+          +    const isAuthCall = /\/auth\/(login|logout|register|mfa|refresh|demo|me|forgot-password|reset-password|providers|editions)/.test(url);
+          +    let demoSession = false;
+          +    try {
+          +      demoSession = !currentAccess && localStorage.getItem(DEMO_STORAGE_KEY) === '1';
+          +    } catch {
+          +      // Treat unavailable storage as a signed-out browser.
+          +    }
+               if (error.response?.status === 401 && !isAuthCall && !demoSession) {
+          -      localStorage.removeItem('auth_token');
+          -      localStorage.removeItem('auth_user');
+          +      setSessionCredentials(null);
+                 const base = process.env.PUBLIC_URL || '/platform';
+                 window.location.href = `${window.location.origin}${base}/login`;
+               }
+          @@ -146,7 +165,7 @@
+               return api.post('/auth/mfa/verify', data);
+             },
+           
+          -  me: () => api.get('/auth/me'),
+          +  me: (token?: string) => api.get('/auth/me', token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+           
+             patchMe: (data: { name: string }) => api.patch('/auth/me', data),
+           
+          @@ -191,7 +210,13 @@
+           
+             providers: () => api.get('/auth/providers'),
+           
+          -  logout: () => api.post('/auth/logout'),
+          +  logout: () => {
+          +    // Capture both credentials before the provider clears in-memory state.
+          +    if (!currentAccess) return Promise.resolve();
+          +    return api.post('/auth/logout', { refresh_token: currentRefresh }, {
+          +      headers: { Authorization: `Bearer ${currentAccess}` },
+          +    });
+          +  },
+           
+             demo: (edition?: Edition) =>
+               api.get('/auth/demo', { params: { edition: edition === 'community' ? 'oss' : edition } }),
+          --- a/web/src/context/AuthContext.tsx
+          +++ b/web/src/context/AuthContext.tsx
+          @@ -1,5 +1,5 @@
+           import React from 'react';
+          -import { authService } from '../services/api';
+          +import { authService, setSessionCredentials, syncAPIBaseURL } from '../services/api';
+           import { getEditionFromBackend, normalizeEdition, Edition } from '../config/editions';
+           import { supabaseAuthService, isSupabaseConfigured } from '../services/supabase';
+           import { CLIENT_DEMO_TOKEN, DEMO_STORAGE_KEY, isClientDemoToken } from '../demo/constants';
+          @@ -55,16 +55,16 @@
+           
+           const AuthContext = React.createContext<AuthContextValue | undefined>(undefined);
+           
+          -function readStoredAuth() {
+          +function readDemoSession(): boolean {
+             try {
+          -    const token = localStorage.getItem('auth_token');
+          -    const userRaw = localStorage.getItem('auth_user');
+          -    const user = userRaw ? JSON.parse(userRaw) : null;
+          -    const demo = Boolean(user?.demo) || localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(token);
+          -    if (user) user.demo = demo;
+          -    return { token, user };
+          +    const demo = localStorage.getItem(DEMO_STORAGE_KEY) === '1';
+          +    // Remove old versions of the console's persistent credentials on upgrade.
+          +    localStorage.removeItem('auth_token');
+          +    localStorage.removeItem('auth_user');
+          +    localStorage.removeItem('api_base_url');
+          +    return demo;
+             } catch {
+          -    return { token: null, user: null };
+          +    return false;
+             }
+           }
+           
+          @@ -75,6 +75,7 @@
+             const [backendReachable, setBackendReachable] = React.useState(false);
+           
+             const clearStoredAuth = React.useCallback(() => {
+          +    setSessionCredentials(null);
+               try {
+                 localStorage.removeItem('auth_token');
+                 localStorage.removeItem('auth_user');
+          @@ -87,15 +88,12 @@
+             }, []);
+           
+             const persist = React.useCallback((nextToken: string | null, nextUser: AuthUser | null) => {
+          +    setSessionCredentials(nextToken);
+               try {
+          -      if (nextToken) localStorage.setItem('auth_token', nextToken);
+          -      else localStorage.removeItem('auth_token');
+          -      if (nextUser) localStorage.setItem('auth_user', JSON.stringify(nextUser));
+          -      else localStorage.removeItem('auth_user');
+          -      localStorage.removeItem('app_edition');
+          -      localStorage.removeItem('api_base_url');
+          +      if (isClientDemoToken(nextToken)) localStorage.setItem(DEMO_STORAGE_KEY, '1');
+          +      else localStorage.removeItem(DEMO_STORAGE_KEY);
+               } catch {
+          -      // ignore storage failures
+          +      // A blocked storage API must not prevent a valid in-memory session.
+               }
+               setToken(nextToken);
+               setUser(nextUser);
+          @@ -119,7 +117,7 @@
+             React.useEffect(() => {
+               let cancelled = false;
+               const init = async () => {
+          -      const stored = readStoredAuth();
+          +      const demo = readDemoSession();
+           
+                 let remote: { edition: string; features?: Record<string, any>; baseURL?: string } | null = null;
+                 try {
+          @@ -128,6 +126,7 @@
+                   remote = null;
+                 }
+                 if (cancelled) return;
+          +      syncAPIBaseURL();
+                 setBackendReachable(Boolean(remote?.edition));
+           
+                 let sbToken: string | null = null;
+          @@ -142,7 +141,8 @@
+                   sbToken = null;
+                 }
+           
+          -      const nextToken = stored.token || sbToken;
+          +      if (cancelled) return;
+          +      const nextToken = sbToken || (demo ? CLIENT_DEMO_TOKEN : null);
+                 if (!nextToken) {
+                   clearStoredAuth();
+                   if (!cancelled) setLoading(false);
+          @@ -150,16 +150,15 @@
+                 }
+           
+                 if (isClientDemoToken(nextToken)) {
+          -        // Demo sessions are local-only labeled samples; keep only non-sensitive stored identity.
+          +        // Rebuild the demo identity from fixed sample data.
+                   const demoUser: AuthUser = {
+          -          id: String(stored.user?.id || 'demo'),
+          -          name: String(stored.user?.name || 'Demo'),
+          -          email: String(stored.user?.email || ''),
+          -          role: String(stored.user?.role || 'viewer'),
+          -          edition: normalizeEdition(remote?.edition || 'community'),
+          +          id: 'demo',
+          +          name: 'Demo User',
+          +          email: 'demo@rivicq.local',
+          +          role: 'operator',
+          +          edition: 'community',
+                     demo: true,
+                   };
+          -        try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
+                   persist(nextToken, demoUser);
+                   if (!cancelled) setLoading(false);
+                   return;
+          @@ -167,7 +166,7 @@
+           
+                 if (remote?.edition) {
+                   try {
+          -          const me = await authService.me();
+          +          const me = await authService.me(nextToken);
+                     if (!cancelled) applyMe(nextToken, me.data || {}, false);
+                   } catch {
+                     if (!cancelled) {
+          @@ -205,29 +204,19 @@
+               return () => { cancelled = true; };
+             }, [applyMe, clearStoredAuth, persist]);
+           
+          -  const completeAuth = React.useCallback((payload: any) => {
+          -    const nextToken = String(payload?.access_token || payload?.token || '');
+          -    if (!nextToken) throw new Error('Authentication service returned an invalid response');
+          -    // Trust server-derived /auth/me for entitlement and identity.
+          -    return authService.me().then((me) => {
+          -      applyMe(nextToken, me.data || {}, Boolean(payload?.demo_mode || payload?.user?.demo));
+          -    });
+          +  const completeAuth = React.useCallback(async (payload: any): Promise<void> => {
+          +    const candidate = payload?.access_token || payload?.token;
+          +    if (typeof candidate !== 'string' || !candidate.trim() || isClientDemoToken(candidate)) {
+          +      throw new Error('Authentication service returned an invalid response');
+          +    }
+          +    // Authorize only the identity request until the server has verified this token.
+          +    const me = await authService.me(candidate);
+          +    if (!me.data?.id && !me.data?.user_id) throw new Error('The server did not confirm an account');
+          +    setSessionCredentials(candidate, payload?.refresh_token || null);
+          +    applyMe(candidate, me.data, Boolean(payload?.demo_mode || payload?.user?.demo));
+             }, [applyMe]);
+           
+          -  const persistAuth = React.useCallback(async (payload: any): Promise<void> => {
+          -    const nextToken = String(payload?.access_token || payload?.token || '');
+          -    if (!nextToken) throw new Error('Authentication service returned an invalid response');
+          -    try { localStorage.setItem('auth_token', nextToken); } catch {}
+          -    try {
+          -      const me = await authService.me();
+          -      applyMe(nextToken, me.data || {}, false);
+          -    } catch (err) {
+          -      clearStoredAuth();
+          -      setToken(null);
+          -      setUser(null);
+          -      throw err;
+          -    }
+          -  }, [applyMe, clearStoredAuth]);
+          +  const persistAuth = completeAuth;
+           
+             const supabaseLogin = React.useCallback(async (email: string, password: string, _nextEdition: Edition) => {
+               await supabaseAuthService.signIn(email, password);
+          @@ -235,7 +224,7 @@
+               if (!sbToken) throw new Error('Supabase session unavailable');
+               if (backendReachable) {
+                 try {
+          -        const me = await authService.me();
+          +        const me = await authService.me(sbToken);
+                   persist(sbToken, {
+                     id: String(me.data?.id || me.data?.user_id || ''),
+                     name: String(me.data?.name || email.split('@')[0]),
+          @@ -258,7 +247,7 @@
+               const { session } = await supabaseAuthService.signUp(name, email, password, nextEdition);
+               if (session?.access_token && backendReachable) {
+                 try {
+          -        const me = await authService.me();
+          +        const me = await authService.me(session.access_token);
+                   applyMe(session.access_token, me.data || {}, false);
+                   return { requiresConfirmation: false };
+                 } catch {
+          @@ -275,7 +264,6 @@
+                 if (data?.mfa_required) {
+                   return { mfaRequired: true, mfaSession: data.mfa_session, email };
+                 }
+          -      try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
+                 await completeAuth(data);
+                 return { requiresConfirmation: false };
+               }
+          @@ -297,7 +285,6 @@
+                 const response = await authService.register({ name, email, password, ...extras });
+                 const data = response.data;
+                 if (data?.access_token) {
+          -        try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
+                   await completeAuth(data);
+                   return { requiresConfirmation: false };
+                 }
+          @@ -313,21 +300,17 @@
+               if (backendReachable) {
+                 const response = await authService.demo();
+                 const data = response.data;
+          -      try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
+                 await completeAuth(data);
+          -      try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
+                 return;
+               }
+               const demoToken = CLIENT_DEMO_TOKEN;
+               const demoUser: AuthUser = { id: 'demo', name: 'Demo User', email: 'demo@rivicq.local', role: 'operator', edition: 'community', demo: true };
+          -    try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
+               persist(demoToken, demoUser);
+             }, [backendReachable, completeAuth, persist]);
+           
+             const verifyMfa = React.useCallback(async (email: string, code: string, session: string, _edition: Edition) => {
+               const response = await authService.verifyMfa({ email, mfa_code: code, mfa_session: session });
+               const data = response.data;
+          -    try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
+               await completeAuth(data);
+             }, [completeAuth]);
+           
+          @@ -354,8 +337,8 @@
+             }, [refreshMe]);
+           
+             const logout = React.useCallback(() => {
+          -    try { void authService.logout(); } catch {}
+          -    try { void supabaseAuthService.signOut(); } catch {}
+          +    void authService.logout().catch(() => undefined);
+          +    void supabaseAuthService.signOut().catch(() => undefined);
+               clearStoredAuth();
+               setToken(null);
+               setUser(null);
+          @@ -370,7 +353,7 @@
+               token,
+               edition: user?.edition || 'community',
+               isAuthenticated: Boolean(token && user),
+          -    isDemo: Boolean(user?.demo) || localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(token),
+          +    isDemo: Boolean(user?.demo) || isClientDemoToken(token),
+               loading,
+               supabaseEnabled: isSupabaseConfigured,
+               backendReachable,
+          --- a/web/src/hooks/useApi.ts
+          +++ b/web/src/hooks/useApi.ts
+          @@ -1,15 +1,10 @@
+           import { useMemo } from 'react';
+          -import axios from 'axios';
+          -import { getAPIBaseURL } from '../config/editions';
+          +import instance from '../services/api';
+          +import { useAuth } from '../context/AuthContext';
+           
+           export function useApi() {
+          +  const { backendReachable } = useAuth();
+             const api = useMemo(() => {
+          -    const instance = axios.create({ baseURL: getAPIBaseURL() });
+          -    instance.interceptors.request.use((config) => {
+          -      const token = localStorage.getItem('auth_token');
+          -      if (token) config.headers.Authorization = `Bearer ${token}`;
+          -      return config;
+          -    });
+               return {
+                 get: async (url: string, params?: any) => {
+                   try {
+          @@ -46,5 +41,5 @@
+               };
+             }, []);
+           
+          -  return { api, isConnected: true, apiVersion: 'v1.3.0', config: {} };
+          +  return { api, isConnected: backendReachable, apiVersion: 'v1.3.0', config: {} };
+           }
+          --- a/web/src/components/RequireAuth.tsx
+          +++ b/web/src/components/RequireAuth.tsx
+          @@ -2,22 +2,8 @@
+           import { Navigate, useLocation } from 'react-router-dom';
+           import { CircularProgress, Box } from '@mui/material';
+           import { useAuth } from '../context/AuthContext';
+          -import { DEMO_STORAGE_KEY, isClientDemoToken } from '../demo/constants';
+           
+          -const hasStoredSession = (): boolean => {
+          -  try {
+          -    const token = localStorage.getItem('auth_token');
+          -    if (token) return true;
+          -    return localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(token);
+          -  } catch {
+          -    return false;
+          -  }
+          -};
+          -
+          -/**
+          - * Gate console routes. Also trusts a just-written localStorage session so
+          - * Home → demoLogin → /scanner handoff cannot lose the race against React state.
+          - */
+          +// Use the provider's verified identity or its explicitly labeled local demo.
+           const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+             const { isAuthenticated, loading } = useAuth();
+             const location = useLocation();
+          @@ -30,7 +16,7 @@
+               );
+             }
+           
+          -  if (!isAuthenticated && !hasStoredSession()) {
+          +  if (!isAuthenticated) {
+               return <Navigate to="/login" replace state={{ from: location }} />;
+             }
+           
+          --- a/web/src/services/supabase.ts
+          +++ b/web/src/services/supabase.ts
+          @@ -9,7 +9,7 @@
+           export const supabase: SupabaseClient | null = isSupabaseConfigured
+             ? createClient(supabaseUrl, supabasePublishableKey, {
+                 auth: {
+          -        persistSession: true,
+          +        persistSession: false,
+                   autoRefreshToken: true,
+                   detectSessionInUrl: true,
+                 },
+          --- a/web/src/layouts/Layout.tsx
+          +++ b/web/src/layouts/Layout.tsx
+          @@ -585,6 +585,22 @@
+           
+             return (
+               <Box sx={{ display: 'flex', minHeight: '100vh', isolation: 'isolate' }}>
+          +      <Box
+          +        component="a"
+          +        href="#console-main"
+          +        onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
+          +          event.preventDefault();
+          +          document.getElementById('console-main')?.focus();
+          +        }}
+          +        sx={{
+          +          position: 'fixed', top: 8, left: 8, zIndex: (t) => t.zIndex.modal + 1,
+          +          transform: 'translateY(-160%)', p: 1.5, bgcolor: 'background.paper',
+          +          color: 'text.primary', borderRadius: 1,
+          +          '&:focus': { transform: 'translateY(0)', outline: '3px solid currentColor' },
+          +        }}
+          +      >
+          +        Skip to main content
+          +      </Box>
+                 <AppBar
+                   position="fixed"
+                   elevation={0}
+          @@ -895,6 +911,8 @@
+           
+                 <Box
+                   component="main"
+          +        id="console-main"
+          +        tabIndex={-1}
+                   sx={{
+                     flexGrow: 1,
+                     width: { lg: `calc(100% - ${desktopWidth}px)` },
+          --- /dev/null
+          +++ b/web/src/context/AuthContext.test.tsx
+          @@ -0,0 +1,110 @@
+          +import React from 'react';
+          +import { act, render, waitFor } from '@testing-library/react';
+          +import api, { authService, setSessionCredentials } from '../services/api';
+          +import { AuthProvider, useAuth } from './AuthContext';
+          +import { CLIENT_DEMO_TOKEN, DEMO_STORAGE_KEY } from '../demo/constants';
+          +
+          +jest.mock('../config/editions', () => ({
+          +  ...jest.requireActual('../config/editions'),
+          +  getEditionFromBackend: jest.fn(async () => ({ edition: 'community' })),
+          +}));
+          +
+          +jest.mock('../services/supabase', () => ({
+          +  isSupabaseConfigured: false,
+          +  supabaseAuthService: {
+          +    getSession: async () => null,
+          +    signOut: async () => undefined,
+          +  },
+          +}));
+          +
+          +const originalAdapter = api.defaults.adapter;
+          +const seen: { url: string; bearer?: string; body?: string }[] = [];
+          +let session: ReturnType<typeof useAuth>;
+          +let failIdentity = false;
+          +
+          +function Probe() {
+          +  session = useAuth();
+          +  return null;
+          +}
+          +
+          +beforeEach(() => {
+          +  localStorage.clear();
+          +  seen.length = 0;
+          +  failIdentity = false;
+          +  setSessionCredentials(null);
+          +  api.defaults.adapter = async (config) => {
+          +    const url = config.url || '';
+          +    const bearer = config.headers.get('Authorization');
+          +    seen.push({ url, bearer: bearer ? String(bearer) : undefined, body: config.data });
+          +    if (failIdentity && url === '/auth/me') throw new Error('No verified user');
+          +    const data = url === '/auth/login'
+          +      ? { access_token: 'fixture-access', refresh_token: 'fixture-refresh' }
+          +      : { id: 'fixture-id', tenant_id: 'fixture-tenant', role: 'viewer' };
+          +    return { data, status: 200, statusText: 'OK', headers: {}, config };
+          +  };
+          +});
+          +
+          +afterEach(() => {
+          +  api.defaults.adapter = originalAdapter;
+          +  setSessionCredentials(null);
+          +  localStorage.clear();
+          +});
+          +
+          +async function mountSession() {
+          +  render(<AuthProvider><Probe /></AuthProvider>);
+          +  await waitFor(() => expect(session.loading).toBe(false));
+          +}
+          +
+          +test('discard old persisted identities and verify a new login before storing it in memory', async () => {
+          +  localStorage.setItem('auth_token', 'old-fixture');
+          +  localStorage.setItem('auth_user', '{}');
+          +  await mountSession();
+          +  expect(session.isAuthenticated).toBe(false);
+          +  await act(async () => { await session.login('pilot@example.test', 'fixture', 'community'); });
+          +  expect(session.isAuthenticated).toBe(true);
+          +  expect(session.user?.tenantId).toBe('fixture-tenant');
+          +  expect(seen.find(item => item.url === '/auth/me')?.bearer).toBe('Bearer fixture-access');
+          +  expect(localStorage.getItem('auth_token')).toBeNull();
+          +  expect(localStorage.getItem('auth_user')).toBeNull();
+          +  expect(JSON.stringify(localStorage)).not.toContain('fixture-refresh');
+          +  await act(async () => { session.logout(); });
+          +  await waitFor(() => expect(seen.some(item => item.url === '/auth/logout')).toBe(true));
+          +  const request = seen.find(item => item.url === '/auth/logout');
+          +  expect(request?.bearer).toBe('Bearer fixture-access');
+          +  expect(JSON.parse(request?.body || '{}')).toEqual({ refresh_token: 'fixture-refresh' });
+          +  expect(session.isAuthenticated).toBe(false);
+          +  await authService.me();
+          +  expect(seen[seen.length - 1].bearer).toBeUndefined();
+          +});
+          +
+          +test('reject a failed identity check without persisting any session', async () => {
+          +  await mountSession();
+          +  failIdentity = true;
+          +  await expect(session.login('pilot@example.test', 'fixture', 'community')).rejects.toThrow();
+          +  expect(session.isAuthenticated).toBe(false);
+          +  expect(localStorage.getItem('auth_token')).toBeNull();
+          +  failIdentity = false;
+          +  await authService.me();
+          +  expect(seen[seen.length - 1].bearer).toBeUndefined();
+          +});
+          +
+          +test('only send a live bearer to the configured API and never send the sample marker', async () => {
+          +  setSessionCredentials('fixture-access');
+          +  await api.get('/assets');
+          +  await api.get('https://elsewhere.example.test/api/v1/assets');
+          +  await api.get('//elsewhere.example.test/assets');
+          +  await api.get('/assets', { baseURL: 'https://elsewhere.example.test/api/v1' });
+          +  setSessionCredentials(CLIENT_DEMO_TOKEN);
+          +  await api.get('/assets');
+          +  expect(seen.map(item => item.bearer)).toEqual(['Bearer fixture-access', undefined, undefined, undefined, undefined]);
+          +});
+          +
+          +test('restore a labeled sample without trusting a saved account or edition', async () => {
+          +  localStorage.setItem(DEMO_STORAGE_KEY, '1');
+          +  localStorage.setItem('auth_user', JSON.stringify({ role: 'admin', edition: 'enterprise' }));
+          +  await mountSession();
+          +  expect(session.isDemo).toBe(true);
+          +  expect(session.user?.role).toBe('operator');
+          +  expect(session.edition).toBe('community');
+          +  expect(localStorage.getItem('auth_user')).toBeNull();
+          +});
+          REVIEW
+          git apply --check "$RUNNER_TEMP/session.patch"
+          git apply --index "$RUNNER_TEMP/session.patch"
+          git diff --cached --check
+          git diff --cached --stat
+      - name: Run console checks
+        working-directory: web
         env:
-          REACT_APP_EDITION: community
-          REACT_APP_API_URL: ''
           GENERATE_SOURCEMAP: 'false'
+          REACT_APP_EDITION: community
         run: |
-          bash scripts/build-pages.sh
-          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
-          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
-      - name: Verify documentation sanitization in a local headless browser
-        run: |
-          python3 - <<'PY'
-          import functools
-          import http.server
-          import pathlib
-          import re
-          import shutil
-          import subprocess
-          import tempfile
-          import threading
-
-          # Exercise both libraries from the assembled site with synthetic Markdown.
-          # Limit the local server to a disposable copy of the test documents.
-          with tempfile.TemporaryDirectory() as work:
-              root = pathlib.Path(work) / "site"
-              root.mkdir()
-              (root / "assets").mkdir()
-              built = pathlib.Path("web/build/docs")
-              html = (built / "read.html").read_text(encoding="utf-8")
-              html = re.sub(r'<link\b[^>]*>', '', html, flags=re.I|re.S)
-              html = re.sub(r'<script\s+src="[^"]+"\s+defer></script>', '', html)
-              assert 'src="assets/marked.umd.js"' in html
-              assert 'src="assets/purify.min.js"' in html
-              assert not re.search(r'<script[^>]*src="(?:https?:)?//', html)
-              (root / "read.html").write_text(html)
-              for name in ("purify.min.js", "marked.umd.js"):
-                  shutil.copy(built / "assets" / name, root / "assets" / name)
-              (root / "CLIENT_ARCHITECTURE.md").write_text(
-                  '## SAFE_MARKER\n\n[Pilot](PILOT_READINESS.md)\n\n'
-                  '<span onclick="void(0)">Text</span><script>void(0)</script>'
-                  '<a href="javascript:void(0)">Unsafe link</a>'
-              )
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-                  thread = threading.Thread(target=server.serve_forever, daemon=True)
-                  thread.start()
-                  origin = f"http://127.0.0.1:{server.server_port}"
-
-                  def render(query="", profile="profile"):
-                      result = subprocess.run(
-                          ["google-chrome", "--headless",
-                           "--disable-dev-shm-usage", "--disable-background-networking",
-                           "--virtual-time-budget=6000", "--dump-dom",
-                           f"--user-data-dir={root.parent / profile}",
-                           f"{origin}/read.html{query}"],
-                          capture_output=True, text=True, check=True, timeout=45)
-                      match = re.search(r'<article\b[^>]*id="doc-body"[^>]*>(.*?)</article>',
-                                        result.stdout, re.S)
-                      assert match, "Expected documentation article"
-                      return match.group(1)
-
-                  try:
-                      article = render()
-                      assert "<h2>SAFE_MARKER</h2>" in article, article
-                      assert 'href="read.html?doc=PILOT_READINESS.md"' in article, article
-                      assert "onclick=" not in article and "<script" not in article, article
-                      assert "javascript:" not in article, article
-                      rejected = render("?doc=not-published.md", "reject-profile")
-                      assert "not on the published Pages set" in rejected, rejected
-                      (root / "assets/purify.min.js").unlink()
-                      failed_closed = render("", "missing-profile")
-                      assert "Could not load" in failed_closed and "SAFE_MARKER" not in failed_closed, failed_closed
-                  finally:
-                      server.shutdown()
-                      thread.join()
-          print("Documentation sanitization, allowlist and fail-closed checks passed.")
-          PY
-      - name: Exercise demo navigation with the published path prefix
-        run: |
-          python3 - <<'PY'
-          import functools, http.server, pathlib, subprocess, tempfile, threading
-
-          with tempfile.TemporaryDirectory() as tmp:
-              root = pathlib.Path(tmp) / "www"
-              root.mkdir()
-              (root / "RivicQ_CSPM_EaaS").symlink_to(pathlib.Path("web/build").resolve(), target_is_directory=True)
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
-                  thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-                  thread.start()
-                  try:
-                      for i, (path, checks) in enumerate([
-                          ("fabric/", ["RivicQ Graph", "synthetic estate only", "Client architecture"]),
-                          ("pilot/", ["RivicQ controlled pilot", "PILOT_READINESS.md"]),
-                          ("docs/read.html?doc=PILOT_READINESS.md", ["<h1>Pilot readiness</h1>", "Pilot entry checklist"]),
-                      ]):
-                          result = subprocess.run([
-                              "google-chrome", "--headless", "--disable-dev-shm-usage",
-                              "--disable-background-networking", "--disable-component-update",
-                              "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                              f"--user-data-dir={tmp}/browser{i}", "--virtual-time-budget=10000", "--dump-dom",
-                              f"http://127.0.0.1:{httpd.server_port}/RivicQ_CSPM_EaaS/{path}"
-                          ], check=True, capture_output=True, text=True, timeout=50)
-                          for expected in checks:
-                              assert expected in result.stdout, (path, expected)
-                          print("Browser rendering verified:", path)
-                  finally:
-                      httpd.shutdown()
-                      thread.join()
-          PY
-      - name: Test the registration module with the project suite
-        working-directory: revenueos
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
-        run: |
-          npm ci --no-audit --no-fund
-          npm run db:generate
-          npm run typecheck
+          npm ci --no-fund --no-audit --ignore-scripts
+          npm run type-check
           npm run lint
-          npm test
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: P1 and P3 - verify policy, evidence paths, CycloneDX and CLI exit codes
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/rivicq" ./cmd/rivicq
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --include-fixtures --fail-on BLOCK --format json > "$RUNNER_TEMP/pilot-cbom.json" || status=$?
-          test "$status" -eq 1
-          python3 - "$RUNNER_TEMP/pilot-cbom.json" <<'PY'
-          import json, pathlib, sys
-          report = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          assert report["gate"]["decision"] == "BLOCK" and report["gate"]["failed"]
-          assert any(pathlib.Path(f.get("location", "")).name == "weak.go" for f in report["findings"])
-          bom = report["cyclonedx"]
-          assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
-          assert any(c["type"] == "cryptographic-asset" for c in bom["components"])
-          print("Policy BLOCK, evidence paths and CycloneDX crypto assets verified.")
-          PY
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --fail-on BOGUS || status=$?
-          test "$status" -eq 2
-      - name: P2 and P4 - check classification and tenant isolation
-        run: |
-          set -eo pipefail
-          require_test() {
-            go test -mod=readonly -count=1 -v -run "^$2$" "$1" | tee "$RUNNER_TEMP/$2.log"
-            grep -Fq -- "--- PASS: $2 (" "$RUNNER_TEMP/$2.log"
-          }
-          require_test ./internal/intelligence TestEvaluatePolicyAllowsRSA2048WithoutBlock
-          require_test ./tests TestScanReportIsTenantScoped
-      - name: P5 - verify the static report for a synthetic firmware file
-        run: |
-          fixture=fixtures/partners/infineon/classical-mcu/firmware.bin
-          "$RUNNER_TEMP/rivicq" firmware scan "$fixture" --format json --fail-on NONE > "$RUNNER_TEMP/firmware.json"
-          python3 - "$fixture" "$RUNNER_TEMP/firmware.json" <<'PY'
-          import hashlib, json, pathlib, sys
-          artifact = pathlib.Path(sys.argv[1])
-          reports = json.loads(pathlib.Path(sys.argv[2]).read_text())
-          assert len(reports) == 1
-          report = reports[0]
-          assert report["file_name"] == artifact.name
-          assert report["size_bytes"] == artifact.stat().st_size
-          assert report["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
-          assert report["cbom"], "Expected static inventory for the synthetic fixture"
-          print("Static firmware report verified against the fixture.")
-          PY
-      - name: P6 - require the core server to refuse production startup without a database
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/pilot-server" ./cmd/server
-          cd "$RUNNER_TEMP"
-          status=0
-          env -i PATH="$PATH" HOME="$HOME" CRYPTOBOM_ENV=production \
-            JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
-          test "$status" -eq 1
-          grep -Fq 'refusing to start without a database in production' startup.log
-      - name: Review imported package advisories and fail for reachable findings
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          "$(go env GOPATH)/bin/govulncheck" -show verbose ./...
-      - name: Verify final Go package graph
-        run: |
-          go mod verify
-          go test -short -mod=readonly -count=1 ./...
-          "$(go env GOPATH)/bin/govulncheck" -scan package ./...
+          CI=true npm test -- --runInBand
+          npm run build
