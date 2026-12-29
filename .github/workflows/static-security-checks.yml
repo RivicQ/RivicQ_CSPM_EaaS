@@ -84,7 +84,7 @@ jobs:
                   '<span onclick="void(0)">Text</span><script>void(0)</script>'
                   '<a href="javascript:void(0)">Unsafe link</a>'
               )
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=work)
+              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
               with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
                   thread = threading.Thread(target=server.serve_forever, daemon=True)
                   thread.start()
