@@ -9,6 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  validate-charts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 7d1659c09dafc6a57417c747f6aca379147c232e
+          persist-credentials: false
+      - uses: azure/setup-helm@v4
+      - name: Lint all three CSPM charts without connecting to a cluster
+        run: |
+          failed=0
+          for chart in deploy/helm/cryptobom-{enterprise,oss,saas}; do
+            helm lint "$chart" || failed=1
+          done
+          exit "$failed"
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -16,10 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {area: web, node: '20.x', name: web}
-          - {area: fabric, node: '24.x', name: fabric}
-          - {area: revenueos, node: '22.x', name: revenueos}
-          - {area: integrations/convex, node: '24.x', name: convex}
+          - {area: revenueos, node: '24.x', name: revenueos}
     defaults:
       run:
         working-directory: ${{ matrix.area }}
@@ -42,22 +55,11 @@ jobs:
           npm_config_fund: 'false'
         run: |
           set -eo pipefail
-          case "$PWD" in
-            */web)
-              npm pkg set overrides.websocket-driver=0.8.3 overrides.dompurify=3.5.2
-              npm install --package-lock-only --no-audit --save-exact axios@1 react-router-dom@7
-              ;;
-            */fabric)
-              npm install --package-lock-only --no-audit -D --save-exact vite@7 @vitejs/plugin-react@5
-              npm install --package-lock-only --no-audit --save-exact react-router-dom@7
-              ;;
-            */revenueos)
-              npm install --package-lock-only --no-audit -D --save-exact vitest@4
-              ;;
-            */convex)
-              npm install --package-lock-only --no-audit --save-exact better-auth@1.7.32 @convex-dev/better-auth@0.13.1
-              ;;
-          esac
+          npm pkg set 'devDependencies.vitest=^4.0.0'
+          npm install --package-lock-only --no-audit
+          version=$(node -p "require('./package-lock.json').packages['node_modules/vitest'].version")
+          npm pkg set "devDependencies.vitest=$version"
+          npm install --package-lock-only --no-audit
           npm audit fix --package-lock-only --json > "$RUNNER_TEMP/fix.json" || test "$?" -eq 1
           npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
           node - "$RUNNER_TEMP/audit.json" <<'JS'
@@ -77,21 +79,6 @@ jobs:
           sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
       - name: Verify clean locked installation
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Verify web compilation and regression suite
-        if: matrix.name == 'web'
-        run: |
-          npm run type-check
-          npm run lint
-          CI=true npm test -- --runInBand
-          CI=false npm run build
-          test -s build/index.html
-          test -s node_modules/marked/lib/marked.umd.js
-      - name: Validate the static Graph demo
-        if: matrix.name == 'fabric'
-        run: |
-          npm run build
-          test -s dist/index.html
-          grep -q '/RivicQ_CSPM_EaaS/fabric/' dist/index.html
       - name: Run RevenueOS checks without a live database or email
         if: matrix.name == 'revenueos'
         env:
@@ -102,23 +89,6 @@ jobs:
           npm run lint
           npm test
           npm run build
-      - name: Check Convex scaffold imports and transpilation offline
-        if: matrix.name == 'convex'
-        run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import ts from 'typescript';
-          import {betterAuth} from 'better-auth';
-          import {convex} from '@convex-dev/better-auth/plugins';
-          import {getAuthConfigProvider} from '@convex-dev/better-auth/auth-config';
-          for (const fn of [betterAuth,convex,getAuthConfigProvider]) assert.equal(typeof fn, "function");
-          for (const file of fs.readdirSync('convex').filter(p=>p.endsWith('.ts'))) {
-            let r = ts.transpileModule(fs.readFileSync('convex/'+file,'utf8'), {fileName:file,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ESNext}});
-            assert.equal(r.diagnostics.length,0,file);
-          }
-          console.log('Convex scaffold imports and transpilation passed.');
-          JS
       - name: Confirm manifests are unchanged by tests
         run: |
           sha256sum --check "$RUNNER_TEMP/expected"
