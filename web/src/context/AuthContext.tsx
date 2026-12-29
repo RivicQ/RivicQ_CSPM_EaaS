@@ -1,5 +1,5 @@
 import React from 'react';
-import { authService } from '../services/api';
+import { authService, setSessionCredentials, syncAPIBaseURL } from '../services/api';
 import { getEditionFromBackend, normalizeEdition, Edition } from '../config/editions';
 import { supabaseAuthService, isSupabaseConfigured } from '../services/supabase';
 import { CLIENT_DEMO_TOKEN, DEMO_STORAGE_KEY, isClientDemoToken } from '../demo/constants';
@@ -55,16 +55,16 @@ interface AuthContextValue {
 
 const AuthContext = React.createContext<AuthContextValue | undefined>(undefined);
 
-function readStoredAuth() {
+function readDemoSession(): boolean {
   try {
-    const token = localStorage.getItem('auth_token');
-    const userRaw = localStorage.getItem('auth_user');
-    const user = userRaw ? JSON.parse(userRaw) : null;
-    const demo = Boolean(user?.demo) || localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(token);
-    if (user) user.demo = demo;
-    return { token, user };
+    const demo = localStorage.getItem(DEMO_STORAGE_KEY) === '1';
+    // Remove old versions of the console's persistent credentials on upgrade.
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('auth_user');
+    localStorage.removeItem('api_base_url');
+    return demo;
   } catch {
-    return { token: null, user: null };
+    return false;
   }
 }
 
@@ -75,6 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [backendReachable, setBackendReachable] = React.useState(false);
 
   const clearStoredAuth = React.useCallback(() => {
+    setSessionCredentials(null);
     try {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_user');
@@ -87,15 +88,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const persist = React.useCallback((nextToken: string | null, nextUser: AuthUser | null) => {
+    setSessionCredentials(nextToken);
     try {
-      if (nextToken) localStorage.setItem('auth_token', nextToken);
-      else localStorage.removeItem('auth_token');
-      if (nextUser) localStorage.setItem('auth_user', JSON.stringify(nextUser));
-      else localStorage.removeItem('auth_user');
-      localStorage.removeItem('app_edition');
-      localStorage.removeItem('api_base_url');
+      if (isClientDemoToken(nextToken)) localStorage.setItem(DEMO_STORAGE_KEY, '1');
+      else localStorage.removeItem(DEMO_STORAGE_KEY);
     } catch {
-      // ignore storage failures
+      // A blocked storage API must not prevent a valid in-memory session.
     }
     setToken(nextToken);
     setUser(nextUser);
@@ -119,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   React.useEffect(() => {
     let cancelled = false;
     const init = async () => {
-      const stored = readStoredAuth();
+      const demo = readDemoSession();
 
       let remote: { edition: string; features?: Record<string, any>; baseURL?: string } | null = null;
       try {
@@ -128,6 +126,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         remote = null;
       }
       if (cancelled) return;
+      syncAPIBaseURL();
       setBackendReachable(Boolean(remote?.edition));
 
       let sbToken: string | null = null;
@@ -142,7 +141,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sbToken = null;
       }
 
-      const nextToken = stored.token || sbToken;
+      if (cancelled) return;
+      const nextToken = sbToken || (demo ? CLIENT_DEMO_TOKEN : null);
       if (!nextToken) {
         clearStoredAuth();
         if (!cancelled) setLoading(false);
@@ -150,16 +150,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (isClientDemoToken(nextToken)) {
-        // Demo sessions are local-only labeled samples; keep only non-sensitive stored identity.
+        // Rebuild the demo identity from fixed sample data.
         const demoUser: AuthUser = {
-          id: String(stored.user?.id || 'demo'),
-          name: String(stored.user?.name || 'Demo'),
-          email: String(stored.user?.email || ''),
-          role: String(stored.user?.role || 'viewer'),
-          edition: normalizeEdition(remote?.edition || 'community'),
+          id: 'demo',
+          name: 'Demo User',
+          email: 'demo@rivicq.local',
+          role: 'operator',
+          edition: 'community',
           demo: true,
         };
-        try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
         persist(nextToken, demoUser);
         if (!cancelled) setLoading(false);
         return;
@@ -167,7 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (remote?.edition) {
         try {
-          const me = await authService.me();
+          const me = await authService.me(nextToken);
           if (!cancelled) applyMe(nextToken, me.data || {}, false);
         } catch {
           if (!cancelled) {
@@ -205,29 +204,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => { cancelled = true; };
   }, [applyMe, clearStoredAuth, persist]);
 
-  const completeAuth = React.useCallback((payload: any) => {
-    const nextToken = String(payload?.access_token || payload?.token || '');
-    if (!nextToken) throw new Error('Authentication service returned an invalid response');
-    // Trust server-derived /auth/me for entitlement and identity.
-    return authService.me().then((me) => {
-      applyMe(nextToken, me.data || {}, Boolean(payload?.demo_mode || payload?.user?.demo));
-    });
+  const completeAuth = React.useCallback(async (payload: any): Promise<void> => {
+    const candidate = payload?.access_token || payload?.token;
+    if (typeof candidate !== 'string' || !candidate.trim() || isClientDemoToken(candidate)) {
+      throw new Error('Authentication service returned an invalid response');
+    }
+    // Authorize only the identity request until the server has verified this token.
+    const me = await authService.me(candidate);
+    if (!me.data?.id && !me.data?.user_id) throw new Error('The server did not confirm an account');
+    setSessionCredentials(candidate, payload?.refresh_token || null);
+    applyMe(candidate, me.data, Boolean(payload?.demo_mode || payload?.user?.demo));
   }, [applyMe]);
 
-  const persistAuth = React.useCallback(async (payload: any): Promise<void> => {
-    const nextToken = String(payload?.access_token || payload?.token || '');
-    if (!nextToken) throw new Error('Authentication service returned an invalid response');
-    try { localStorage.setItem('auth_token', nextToken); } catch {}
-    try {
-      const me = await authService.me();
-      applyMe(nextToken, me.data || {}, false);
-    } catch (err) {
-      clearStoredAuth();
-      setToken(null);
-      setUser(null);
-      throw err;
-    }
-  }, [applyMe, clearStoredAuth]);
+  const persistAuth = completeAuth;
 
   const supabaseLogin = React.useCallback(async (email: string, password: string, _nextEdition: Edition) => {
     await supabaseAuthService.signIn(email, password);
@@ -235,7 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!sbToken) throw new Error('Supabase session unavailable');
     if (backendReachable) {
       try {
-        const me = await authService.me();
+        const me = await authService.me(sbToken);
         persist(sbToken, {
           id: String(me.data?.id || me.data?.user_id || ''),
           name: String(me.data?.name || email.split('@')[0]),
@@ -258,7 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { session } = await supabaseAuthService.signUp(name, email, password, nextEdition);
     if (session?.access_token && backendReachable) {
       try {
-        const me = await authService.me();
+        const me = await authService.me(session.access_token);
         applyMe(session.access_token, me.data || {}, false);
         return { requiresConfirmation: false };
       } catch {
@@ -275,7 +264,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (data?.mfa_required) {
         return { mfaRequired: true, mfaSession: data.mfa_session, email };
       }
-      try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
       await completeAuth(data);
       return { requiresConfirmation: false };
     }
@@ -297,7 +285,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await authService.register({ name, email, password, ...extras });
       const data = response.data;
       if (data?.access_token) {
-        try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
         await completeAuth(data);
         return { requiresConfirmation: false };
       }
@@ -313,21 +300,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (backendReachable) {
       const response = await authService.demo();
       const data = response.data;
-      try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
       await completeAuth(data);
-      try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
       return;
     }
     const demoToken = CLIENT_DEMO_TOKEN;
     const demoUser: AuthUser = { id: 'demo', name: 'Demo User', email: 'demo@rivicq.local', role: 'operator', edition: 'community', demo: true };
-    try { localStorage.setItem(DEMO_STORAGE_KEY, '1'); } catch {}
     persist(demoToken, demoUser);
   }, [backendReachable, completeAuth, persist]);
 
   const verifyMfa = React.useCallback(async (email: string, code: string, session: string, _edition: Edition) => {
     const response = await authService.verifyMfa({ email, mfa_code: code, mfa_session: session });
     const data = response.data;
-    try { localStorage.setItem('auth_token', String(data.access_token)); } catch {}
     await completeAuth(data);
   }, [completeAuth]);
 
@@ -354,8 +337,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshMe]);
 
   const logout = React.useCallback(() => {
-    try { void authService.logout(); } catch {}
-    try { void supabaseAuthService.signOut(); } catch {}
+    void authService.logout().catch(() => undefined);
+    void supabaseAuthService.signOut().catch(() => undefined);
     clearStoredAuth();
     setToken(null);
     setUser(null);
@@ -370,7 +353,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     token,
     edition: user?.edition || 'community',
     isAuthenticated: Boolean(token && user),
-    isDemo: Boolean(user?.demo) || localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(token),
+    isDemo: Boolean(user?.demo) || isClientDemoToken(token),
     loading,
     supabaseEnabled: isSupabaseConfigured,
     backendReachable,
