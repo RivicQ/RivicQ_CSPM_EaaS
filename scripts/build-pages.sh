@@ -71,7 +71,20 @@ cp docs/quantum-sdk.md docs/plugin-development.md docs/security-intelligence.md 
    docs/PRD_TRACEABILITY_MATRIX.md web/build/docs/
 cp docs/CAPABILITIES.yaml web/build/capabilities.yaml
 cp docs/ux/*.md web/build/docs/ux/ 2>/dev/null || true
-cp docs/contact.html docs/read.html docs/index.html web/build/docs/
+cp docs/contact.html docs/index.html web/build/docs/
+# Cloudflare's script-src allows only first-party scripts. Bundle the parser
+# already installed by npm ci from web/package-lock.json, with its license.
+cp web/node_modules/marked/lib/marked.umd.js web/build/docs/assets/marked.umd.js
+cp web/node_modules/marked/LICENSE.md web/build/docs/assets/marked-LICENSE.md
+python3 - <<'PY'
+from pathlib import Path
+reader = Path("docs/read.html").read_text(encoding="utf-8")
+cdn = 'src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"'
+if reader.count(cdn) != 1:
+    raise SystemExit("Expected one Marked script reference in the docs source")
+reader = reader.replace(cdn, 'src="assets/marked.umd.js"')
+Path("web/build/docs/read.html").write_text(reader, encoding="utf-8")
+PY
 cp docs/assets/horizon-docs.css docs/assets/theme.js docs/assets/rivicq-mark.svg docs/assets/rivicq-mark.png \
    docs/assets/purify.min.js docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/
 cp DATASETS.md LEGAL.md PRIVACY.md TRADEMARKS.md NOTICE CONTRIBUTING.md SECURITY.md web/build/docs/
