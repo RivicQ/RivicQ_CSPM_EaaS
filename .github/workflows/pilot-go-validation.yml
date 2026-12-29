@@ -43,6 +43,13 @@ jobs:
           npm install --package-lock-only --no-audit --save-exact axios@1.23.0 react-router-dom@6.30.6
           npm update --package-lock-only --no-audit minimatch underscore
           npm audit fix --package-lock-only --json > "$RUNNER_TEMP/fix.json" || test "$?" -eq 1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Reconcile npm 10 peer dependencies and audit the final graph
+        run: |
+          npm install --package-lock-only --no-audit --no-fund --ignore-scripts
           npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
           node - "$RUNNER_TEMP/audit.json" <<'JS'
           const r = require(process.argv[2]);
@@ -59,10 +66,6 @@ jobs:
           JS
           git diff --stat
           sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          package-manager-cache: false
       - name: Verify clean locked installation
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify web compilation and regression suite
@@ -90,6 +93,12 @@ jobs:
           process.on('beforeExit',()=>a.equal(received,true));
           client.start();
           JS
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Check lockfile under the Pages runner runtime
+        run: npm ci --dry-run --no-audit --no-fund --ignore-scripts
       - name: Confirm manifests are unchanged by tests
         run: |
           sha256sum --check "$RUNNER_TEMP/expected"
