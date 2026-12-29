@@ -1,373 +1,397 @@
-name: Controlled pilot integration (read-only)
-
+name: Validate quotation inputs and dependency compatibility (read-only)
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
     paths: ['.github/workflows/pilot-go-validation.yml']
-
 permissions:
   contents: read
-
 jobs:
-  combined:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [pricing, prisma, router]
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      GENERATE_SOURCEMAP: 'false'
+      REACT_APP_EDITION: community
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 16710a817687f4e4fa9f7cf3ee46a3f8204c381a
-          fetch-depth: 50
+          ref: 5305fc124803fdc6c264178dcd08f0e4dc5e62bc
           persist-credentials: false
-      - name: Apply only the second review branch in the temporary runner
-        run: |
-          set -eo pipefail
-          base=3765b43082b2d37698223930c80d785786364fc8
-          security=5305fc124803fdc6c264178dcd08f0e4dc5e62bc
-          git fetch --no-tags --depth=50 origin "$security"
-          test "$(git merge-base HEAD "$security")" = "$base"
-          git diff --binary "$base" "$security" > "$RUNNER_TEMP/security.patch"
-          git apply --check "$RUNNER_TEMP/security.patch"
-          git apply --index "$RUNNER_TEMP/security.patch"
-          git diff --cached --check
-          git diff --cached --stat
-          test "$(git hash-object go.mod)" = 4f63f38e68202cb7cb54e0afb3a9ce77b4dbf963
-          test "$(git hash-object go.sum)" = 21dd892f1731f706ca26ee8d50f23c34a7c3d500
-          sha256sum -c <<'FILES'
-          47871a4ca728df06d3bbd9a64374bd46ab203d35447890bc6e067d19060d2280  fabric/package.json
-          e48a61d74096334a53f797a3e8e4e7c61d4d04e1733126641269ef372546f4e5  fabric/package-lock.json
-          47d6b47563f85a473c20935a390ebfd95471e71b63dfc5723509bc24f9d8f378  integrations/convex/package.json
-          024aaa42f7cdea2dca03b8b15d69b89d2a695ef4f42d7d34164f78d660bbe684  integrations/convex/package-lock.json
-          9783c709fe5840565b8577d5bfad5c012cfe6d4edd472839ec474f0238e0b768  revenueos/package.json
-          669498ea7ba3f7ef5f8364c4ca389b5e62cf25f45c0f0e192617a2d45343f619  revenueos/package-lock.json
-          040245a5cf232727cb2ddca1757fe5701fdfb4ffb6f2362a5cb85f466aa9296d  web/package.json
-          9426af43b04e6aa2f551fd3022676e301c01cdd9808953d59682d7bb102021cb  web/package-lock.json
-          FILES
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.x'
           package-manager-cache: false
-      - name: Check registration and host routing
+      - name: Apply only the quotation changes to the test checkout
+        if: matrix.check != 'router'
         run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import vm from 'node:vm';
-          import { buildTenantSafeOrganizationName } from './revenueos/lib/registration.ts';
-          const samples = [undefined, '', '!', '---Acme--Corp---', 'a'.repeat(40), 'Béta💡'];
-          const expected = ['owner','tenant','tenant','acme-corp','a'.repeat(32),'b-ta'];
-          samples.forEach((s,i) => assert.equal(buildTenantSafeOrganizationName(s,'owner@example.test').slice(0,-9), expected[i]));
-          assert.equal(buildTenantSafeOrganizationName('-'.repeat(200000)+'A'+'-'.repeat(200000),'owner@example.test').slice(0,-9),'a');
-          const js = fs.readFileSync('marketing/js/main.js','utf8');
-          for (const [hostname,pathname,port,expected] of [
-            ['rivicq.github.io','/RivicQ_CSPM_EaaS/marketing/','','/RivicQ_CSPM_EaaS'],
-            ['github.io.example.test','/repo/','','/platform'],
-            ['notgithub.io','/repo/','','/platform'],
-            ['localhost','/','5500','http://localhost:3000/platform'],
-            ['rivicq.example.test','/','','/platform']
-          ]) {
-            const el = { dataset: { platformPath: '' } };
-            vm.runInNewContext(js, { window: { location: { hostname,pathname,port } }, document: {
-              getElementById: () => null, querySelectorAll: s => s === '[data-platform-link]' ? [el] : []
-            } });
-            assert.equal(el.href, expected);
+          cat > revenueos/lib/pricing.ts <<'CHANGES'
+          import { z } from "zod";
+          import { applyBps, fromMinorUnits, toMinorUnits } from "./money";
+
+          type BasePrice = {
+            id: string;
+            productId: string;
+            currency: string;
+            unitAmount: number;
+            priceBookVersion: string;
+          };
+
+          type RegionalPriceRow = {
+            priceId: string;
+            country: string;
+            currency: string;
+            unitAmount: number;
+            priceBookVersion: string;
+            taxCode: string | null;
+          };
+
+          export type ResolvedPrice = {
+            priceId: string;
+            productId: string;
+            currency: string;
+            unitAmount: number;
+            priceBookVersion: string;
+            exchangeRate: number | null;
+            fxSource: string | null;
+            taxCode: string | null;
+            matchedBy: "REGION" | "CURRENCY" | "BASE" | "FX";
+          };
+
+          export function resolveRegionalPrice(input: {
+            basePrice: BasePrice;
+            regionalPrices: RegionalPriceRow[];
+            country: string;
+            currency: string;
+            exchangeRate?: number | null;
+            fxSource?: string | null;
+          }): ResolvedPrice {
+            const country = input.country.toUpperCase();
+            const currency = input.currency.toUpperCase();
+
+            const exact = input.regionalPrices.find(
+              (row) => row.country.toUpperCase() === country && row.currency.toUpperCase() === currency,
+            );
+            if (exact) {
+              return {
+                priceId: input.basePrice.id,
+                productId: input.basePrice.productId,
+                currency,
+                unitAmount: exact.unitAmount,
+                priceBookVersion: exact.priceBookVersion,
+                exchangeRate: null,
+                fxSource: null,
+                taxCode: exact.taxCode,
+                matchedBy: "REGION",
+              };
+            }
+
+            const sameCurrency = input.regionalPrices.find(
+              (row) => row.currency.toUpperCase() === currency && row.country === "GLOBAL",
+            );
+            if (sameCurrency) {
+              return {
+                priceId: input.basePrice.id,
+                productId: input.basePrice.productId,
+                currency,
+                unitAmount: sameCurrency.unitAmount,
+                priceBookVersion: sameCurrency.priceBookVersion,
+                exchangeRate: null,
+                fxSource: null,
+                taxCode: sameCurrency.taxCode,
+                matchedBy: "CURRENCY",
+              };
+            }
+
+            if (input.basePrice.currency.toUpperCase() === currency) {
+              return {
+                priceId: input.basePrice.id,
+                productId: input.basePrice.productId,
+                currency,
+                unitAmount: input.basePrice.unitAmount,
+                priceBookVersion: input.basePrice.priceBookVersion,
+                exchangeRate: null,
+                fxSource: null,
+                taxCode: null,
+                matchedBy: "BASE",
+              };
+            }
+
+            if (input.exchangeRate && Number.isFinite(input.exchangeRate) && input.exchangeRate > 0) {
+              const converted = toMinorUnits(
+                Number(fromMinorUnits(input.basePrice.unitAmount, input.basePrice.currency)) * input.exchangeRate,
+                currency,
+              );
+              return {
+                priceId: input.basePrice.id,
+                productId: input.basePrice.productId,
+                currency,
+                unitAmount: converted,
+                priceBookVersion: input.basePrice.priceBookVersion,
+                exchangeRate: input.exchangeRate,
+                fxSource: input.fxSource ?? "manual",
+                taxCode: null,
+                matchedBy: "FX",
+              };
+            }
+
+            throw new Error(`No ${currency} price is configured for ${input.basePrice.productId}`);
           }
-          console.log('Registration and marketing routing regression checks passed.');
-          JS
-      - name: Verify the assembled static site and sanitizer assets
-        env:
-          REACT_APP_EDITION: community
-          REACT_APP_API_URL: ''
-          GENERATE_SOURCEMAP: 'false'
+
+          export function assertAgreedPriceUnchanged(agreedMinor: number, currentMinor: number) {
+            if (agreedMinor !== currentMinor) {
+              throw new Error("The agreed quotation price differs from the current catalogue price");
+            }
+          }
+
+          // The quotation and line-item columns use PostgreSQL signed integers.
+          // Validate here as well as at the HTTP boundary so every caller gets the same checks.
+          const quantitySchema = z.int32().positive();
+          const minorUnitsSchema = z.int32().nonnegative();
+          const basisPointsSchema = z.int().min(0).max(10_000);
+
+          export function calculateQuotationTotals(input: {
+            items: { quantity: number; unitAmount: number }[];
+            discountBps?: number;
+            taxRateBps?: number;
+            currency: string;
+          }) {
+            const subtotal = input.items.reduce((sum, item) => {
+              const quantity = quantitySchema.parse(item.quantity);
+              const unitAmount = minorUnitsSchema.parse(item.unitAmount);
+              return minorUnitsSchema.parse(sum + quantity * unitAmount);
+            }, 0);
+            const discountAmount = applyBps(subtotal, basisPointsSchema.parse(input.discountBps ?? 0));
+            const taxable = subtotal - discountAmount;
+            const taxAmount = applyBps(taxable, basisPointsSchema.parse(input.taxRateBps ?? 0));
+            return {
+              subtotal,
+              discountAmount,
+              taxAmount,
+              total: minorUnitsSchema.parse(taxable + taxAmount),
+              currency: input.currency.toUpperCase(),
+            };
+          }
+          CHANGES
+          cat > revenueos/tests/pricing.test.ts <<'CHANGES'
+          import { describe, expect, it } from "vitest";
+          import {
+            assertAgreedPriceUnchanged,
+            calculateQuotationTotals,
+            resolveRegionalPrice,
+          } from "../lib/pricing";
+
+          const basePrice = {
+            id: "price_1",
+            productId: "product_1",
+            currency: "EUR",
+            unitAmount: 9900,
+            priceBookVersion: "2026-11-base-v1",
+          };
+
+          const regionalPrices = [
+            {
+              priceId: "price_1",
+              country: "IN",
+              currency: "INR",
+              unitAmount: 499900,
+              priceBookVersion: "2026-11-base-v1",
+              taxCode: "GST",
+            },
+            {
+              priceId: "price_1",
+              country: "GLOBAL",
+              currency: "USD",
+              unitAmount: 10900,
+              priceBookVersion: "2026-11-base-v1",
+              taxCode: null,
+            },
+          ];
+
+          describe("regional pricing", () => {
+            it("prefers an exact country and currency match", () => {
+              const resolved = resolveRegionalPrice({
+                basePrice,
+                regionalPrices,
+                country: "IN",
+                currency: "INR",
+              });
+              expect(resolved.matchedBy).toBe("REGION");
+              expect(resolved.unitAmount).toBe(499900);
+              expect(resolved.taxCode).toBe("GST");
+            });
+
+            it("falls back to a global price for the same currency", () => {
+              const resolved = resolveRegionalPrice({
+                basePrice,
+                regionalPrices,
+                country: "US",
+                currency: "USD",
+              });
+              expect(resolved.matchedBy).toBe("CURRENCY");
+              expect(resolved.unitAmount).toBe(10900);
+            });
+
+            it("uses the base price when currency already matches", () => {
+              const resolved = resolveRegionalPrice({
+                basePrice,
+                regionalPrices,
+                country: "DE",
+                currency: "EUR",
+              });
+              expect(resolved.matchedBy).toBe("BASE");
+              expect(resolved.unitAmount).toBe(9900);
+            });
+
+            it("converts with recorded FX metadata when no regional price exists", () => {
+              const resolved = resolveRegionalPrice({
+                basePrice,
+                regionalPrices,
+                country: "SG",
+                currency: "SGD",
+                exchangeRate: 1.44,
+                fxSource: "manual",
+              });
+              expect(resolved.matchedBy).toBe("FX");
+              expect(resolved.unitAmount).toBe(14256);
+              expect(resolved.exchangeRate).toBe(1.44);
+            });
+
+            it("refuses silent currency conversion without a rate", () => {
+              expect(() =>
+                resolveRegionalPrice({ basePrice, regionalPrices, country: "SG", currency: "SGD" }),
+              ).toThrow("No SGD price");
+            });
+          });
+
+          describe("quotation totals", () => {
+            it("applies discount before tax", () => {
+              const totals = calculateQuotationTotals({
+                items: [
+                  { quantity: 2, unitAmount: 10_000 },
+                  { quantity: 1, unitAmount: 5_000 },
+                ],
+                discountBps: 1000,
+                taxRateBps: 1900,
+                currency: "eur",
+              });
+              expect(totals.subtotal).toBe(25_000);
+              expect(totals.discountAmount).toBe(2_500);
+              expect(totals.taxAmount).toBe(4_275);
+              expect(totals.total).toBe(26_775);
+              expect(totals.currency).toBe("EUR");
+            });
+
+            it.each([0, -1, 1.5, NaN, Infinity, 2 ** 31])("rejects quantity %s", (quantity) => {
+              expect(() =>
+                calculateQuotationTotals({ items: [{ quantity, unitAmount: 0 }], currency: "EUR" }),
+              ).toThrow();
+            });
+
+            it.each([-1, 1.5, NaN, Infinity, 2 ** 31])("rejects unit amount %s", (unitAmount) => {
+              expect(() =>
+                calculateQuotationTotals({ items: [{ quantity: 1, unitAmount }], currency: "EUR" }),
+              ).toThrow();
+            });
+
+            it("accepts free items and full discounts", () => {
+              const items = [{ quantity: 1, unitAmount: 0 }, { quantity: 2, unitAmount: 100 }];
+              expect(calculateQuotationTotals({ items, currency: "EUR", discountBps: 10_000 }).total).toBe(0);
+            });
+
+            it.each([-1, 10_001, 0.5])("rejects invalid rates of %s basis points", (rate) => {
+              const quote = { items: [{ quantity: 1, unitAmount: 100 }], currency: "EUR" };
+              expect(() => calculateQuotationTotals({ ...quote, taxRateBps: rate })).toThrow();
+              expect(() => calculateQuotationTotals({ ...quote, discountBps: rate })).toThrow();
+            });
+
+            it("checks storage limits for line amounts, subtotals and totals with tax", () => {
+              const max = { quantity: 1, unitAmount: 2 ** 31 - 1 };
+              const quote = { items: [max], currency: "EUR" };
+              expect(calculateQuotationTotals(quote).subtotal).toBe(max.unitAmount);
+              expect(() => calculateQuotationTotals({ ...quote, items: [{ ...max, quantity: 2 }] })).toThrow();
+              expect(() => calculateQuotationTotals({ ...quote, items: [max, max] })).toThrow();
+              expect(() => calculateQuotationTotals({ ...quote, taxRateBps: 1 })).toThrow();
+            });
+
+            it("detects changed agreed prices", () => {
+              expect(() => assertAgreedPriceUnchanged(10_000, 10_001)).toThrow("agreed quotation price");
+            });
+          });
+          CHANGES
+          git diff --check
+          sha256sum revenueos/lib/pricing.ts revenueos/tests/pricing.test.ts
+      - name: Test compatibility with patched transitive packages
+        if: matrix.check == 'prisma'
+        working-directory: revenueos
         run: |
-          bash scripts/build-pages.sh
-          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
-          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
-      - name: Verify documentation sanitization in a local headless browser
-        run: |
-          python3 - <<'PY'
-          import functools
-          import http.server
-          import pathlib
-          import re
-          import shutil
-          import subprocess
-          import tempfile
-          import threading
-
-          # Exercise both libraries from the assembled site with synthetic Markdown.
-          # Limit the local server to a disposable copy of the test documents.
-          with tempfile.TemporaryDirectory() as work:
-              root = pathlib.Path(work) / "site"
-              root.mkdir()
-              (root / "assets").mkdir()
-              built = pathlib.Path("web/build/docs")
-              html = (built / "read.html").read_text(encoding="utf-8")
-              html = re.sub(r'<link\b[^>]*>', '', html, flags=re.I|re.S)
-              html = re.sub(r'<script\s+src="[^"]+"\s+defer></script>', '', html)
-              assert 'src="assets/marked.umd.js"' in html
-              assert 'src="assets/purify.min.js"' in html
-              assert not re.search(r'<script[^>]*src="(?:https?:)?//', html)
-              (root / "read.html").write_text(html)
-              for name in ("purify.min.js", "marked.umd.js"):
-                  shutil.copy(built / "assets" / name, root / "assets" / name)
-              (root / "CLIENT_ARCHITECTURE.md").write_text(
-                  '## SAFE_MARKER\n\n[Pilot](PILOT_READINESS.md)\n\n'
-                  '<span onclick="void(0)">Text</span><script>void(0)</script>'
-                  '<a href="javascript:void(0)">Unsafe link</a>'
-              )
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-                  thread = threading.Thread(target=server.serve_forever, daemon=True)
-                  thread.start()
-                  origin = f"http://127.0.0.1:{server.server_port}"
-
-                  def render(query="", profile="profile"):
-                      result = subprocess.run(
-                          ["google-chrome", "--headless",
-                           "--disable-dev-shm-usage", "--disable-background-networking",
-                           "--virtual-time-budget=6000", "--dump-dom",
-                           f"--user-data-dir={root.parent / profile}",
-                           f"{origin}/read.html{query}"],
-                          capture_output=True, text=True, check=True, timeout=45)
-                      match = re.search(r'<article\b[^>]*id="doc-body"[^>]*>(.*?)</article>',
-                                        result.stdout, re.S)
-                      assert match, "Expected documentation article"
-                      return match.group(1)
-
-                  try:
-                      article = render()
-                      assert "<h2>SAFE_MARKER</h2>" in article, article
-                      assert 'href="read.html?doc=PILOT_READINESS.md"' in article, article
-                      assert "onclick=" not in article and "<script" not in article, article
-                      assert "javascript:" not in article, article
-                      rejected = render("?doc=not-published.md", "reject-profile")
-                      assert "not on the published Pages set" in rejected, rejected
-                      (root / "assets/purify.min.js").unlink()
-                      failed_closed = render("", "missing-profile")
-                      assert "Could not load" in failed_closed and "SAFE_MARKER" not in failed_closed, failed_closed
-                  finally:
-                      server.shutdown()
-                      thread.join()
-          print("Documentation sanitization, allowlist and fail-closed checks passed.")
-          PY
-      - name: Exercise demo navigation with the published path prefix
-        run: |
-          python3 - <<'PY'
-          import functools, http.server, pathlib, subprocess, tempfile, threading
-
-          with tempfile.TemporaryDirectory() as tmp:
-              root = pathlib.Path(tmp) / "www"
-              root.mkdir()
-              (root / "RivicQ_CSPM_EaaS").symlink_to(pathlib.Path("web/build").resolve(), target_is_directory=True)
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
-                  thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-                  thread.start()
-                  try:
-                      for i, (path, checks) in enumerate([
-                          ("fabric/", ["RivicQ Graph", "synthetic estate only", "Client architecture"]),
-                          ("pilot/", ["RivicQ controlled pilot", "PILOT_READINESS.md"]),
-                          ("docs/read.html?doc=PILOT_READINESS.md", ["<h1>Pilot readiness</h1>", "Pilot entry checklist"]),
-                      ]):
-                          result = subprocess.run([
-                              "google-chrome", "--headless", "--disable-dev-shm-usage",
-                              "--disable-background-networking", "--disable-component-update",
-                              "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                              f"--user-data-dir={tmp}/browser{i}", "--virtual-time-budget=10000", "--dump-dom",
-                              f"http://127.0.0.1:{httpd.server_port}/RivicQ_CSPM_EaaS/{path}"
-                          ], check=True, capture_output=True, text=True, timeout=50)
-                          for expected in checks:
-                              assert expected in result.stdout, (path, expected)
-                          print("Browser rendering verified:", path)
-                  finally:
-                      httpd.shutdown()
-                      thread.join()
-          PY
-      - name: Test the registration module with the project suite
+          set -eo pipefail
+          for name in effect deepmerge-ts; do npm view "$name" version; done
+          npm pkg set 'overrides.@prisma/config.deepmerge-ts=^8.0.0' 'overrides.@prisma/config.effect=^3.22.1'
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+          npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
+          node -e 'const v = require(process.argv[1]).metadata.vulnerabilities; console.log(v); if(v.high || v.critical) process.exit(1)' "$RUNNER_TEMP/audit.json"
+          sha256sum package.json package-lock.json
+      - name: Validate pricing, Prisma client generation and regression tests
+        if: matrix.check != 'router'
         working-directory: revenueos
         env:
-          NEXT_TELEMETRY_DISABLED: '1'
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/revenueos_test?schema=public
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --no-fund --no-audit
+          node_modules/.bin/prisma validate
           npm run db:generate
           npm run typecheck
           npm run lint
           npm test
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: P1 and P3 - verify policy, evidence paths, CycloneDX and CLI exit codes
+      - name: Test the router update with the real DOM adapter in Jest
+        if: matrix.check == 'router'
+        working-directory: web
         run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/rivicq" ./cmd/rivicq
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --include-fixtures --fail-on BLOCK --format json > "$RUNNER_TEMP/pilot-cbom.json" || status=$?
-          test "$status" -eq 1
-          python3 - "$RUNNER_TEMP/pilot-cbom.json" <<'PY'
-          import json, pathlib, sys
-          report = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          assert report["gate"]["decision"] == "BLOCK" and report["gate"]["failed"]
-          assert any(pathlib.Path(f.get("location", "")).name == "weak.go" for f in report["findings"])
-          bom = report["cyclonedx"]
-          assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
-          assert any(c["type"] == "cryptographic-asset" for c in bom["components"])
-          print("Policy BLOCK, evidence paths and CycloneDX crypto assets verified.")
-          PY
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --fail-on BOGUS || status=$?
-          test "$status" -eq 2
-      - name: P2 and P4 - check classification and tenant isolation
-        run: |
-          set -eo pipefail
-          require_test() {
-            go test -mod=readonly -count=1 -v -run "^$2$" "$1" | tee "$RUNNER_TEMP/$2.log"
-            grep -Fq -- "--- PASS: $2 (" "$RUNNER_TEMP/$2.log"
-          }
-          require_test ./internal/intelligence TestEvaluatePolicyAllowsRSA2048WithoutBlock
-          require_test ./tests TestScanReportIsTenantScoped
-      - name: P5 - verify the static report for a synthetic firmware file
-        run: |
-          fixture=fixtures/partners/infineon/classical-mcu/firmware.bin
-          "$RUNNER_TEMP/rivicq" firmware scan "$fixture" --format json --fail-on NONE > "$RUNNER_TEMP/firmware.json"
-          python3 - "$fixture" "$RUNNER_TEMP/firmware.json" <<'PY'
-          import hashlib, json, pathlib, sys
-          artifact = pathlib.Path(sys.argv[1])
-          reports = json.loads(pathlib.Path(sys.argv[2]).read_text())
-          assert len(reports) == 1
-          report = reports[0]
-          assert report["file_name"] == artifact.name
-          assert report["size_bytes"] == artifact.stat().st_size
-          assert report["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
-          assert report["cbom"], "Expected static inventory for the synthetic fixture"
-          print("Static firmware report verified against the fixture.")
-          PY
-      - name: P6 - require the core server to refuse production startup without a database
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/pilot-server" ./cmd/server
-          cd "$RUNNER_TEMP"
-          status=0
-          env -i PATH="$PATH" HOME="$HOME" CRYPTOBOM_ENV=production \
-            JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
-          test "$status" -eq 1
-          grep -Fq 'refusing to start without a database in production' startup.log
-      - name: Review imported package advisories and fail for reachable findings
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          "$(go env GOPATH)/bin/govulncheck" -show verbose ./...
-      - name: Verify final Go package graph
-        run: |
-          go mod verify
-          go test -short -mod=readonly -count=1 ./...
-          "$(go env GOPATH)/bin/govulncheck" -scan package ./...
-      - name: Validate authentication, migration and tenant behavior in a disposable database
-        shell: bash
-        run: |
-          set -euo pipefail
-          unset DATABASE_URL RIVICQ_TEST_DATABASE_URL
-          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$POSTGRES_PASSWORD"
-          db=$(docker run -d --rm -e POSTGRES_PASSWORD -e POSTGRES_DB=rivicq_integration \
-            -p 127.0.0.1::5432 postgres:15-alpine)
-          trap 'docker rm -f "$db" >/dev/null 2>&1 || true' EXIT
-          port=$(docker port "$db" 5432/tcp | cut -d: -f2)
-          [[ "$port" =~ ^[0-9]+$ ]]
-          for _ in {1..60}; do
-            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration >/dev/null; then break; fi
-            sleep 1
-          done
-          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration
-          export RIVICQ_TEST_DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/rivicq_integration?sslmode=disable"
-          unset POSTGRES_PASSWORD
-          go test -count=1 -mod=readonly ./internal/auth ./internal/authn
-          go test -count=1 -mod=readonly -tags=integration -v -skip '^Test(ServersHealthy|PilotPostgresAccountLifecycle)$' ./tests/integration | tee "$RUNNER_TEMP/migrations.log"
-          for name in TestScratchDatabaseGuard TestMigrationsApplyToEmptyDatabase TestMigrationsAreIdempotent TestMigrationRollbackOnFailure TestLegacySchemaUpgradeBackfillsTenantOwnership TestTenantIsolationOnQueries TestForeignKeyRejectsUnknownTenant; do
-            grep -Fq -- "--- PASS: $name (" "$RUNNER_TEMP/migrations.log"
-          done
-          go test -count=1 -mod=readonly -tags=integration -v -run '^TestPilotPostgresAccountLifecycle$' ./tests/integration | tee "$RUNNER_TEMP/accounts.log"
-          grep -Fq -- '--- PASS: TestPilotPostgresAccountLifecycle (' "$RUNNER_TEMP/accounts.log"
-
-          # No dump or row content is retained on the runner or published as an artifact.
-          docker exec "$db" createdb -U postgres rivicq_restore_test
-          docker exec "$db" pg_dump -U postgres -Fc -d rivicq_integration | \
-            docker exec -i "$db" pg_restore -U postgres --exit-on-error --no-owner --no-acl -d rivicq_restore_test
-          query() {
-            docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -At -d "$1" -c "$2"
-          }
-          for table in schema_migrations tenants users auth_sessions auth_tokens; do
-            rows=$(query rivicq_integration "SELECT count(*) FROM public.$table")
-            test "$rows" -gt 0
-            sql="SELECT row_to_json(t) FROM public.$table t ORDER BY row_to_json(t)::text"
-            before=$(query rivicq_integration "$sql" | sha256sum)
-            after=$(query rivicq_restore_test "$sql" | sha256sum)
-            test "$before" = "$after"
-            echo "Verified restore of $table ($rows rows)"
-          done
-          test "$(query rivicq_restore_test "SELECT count(*) FROM users WHERE tenant_id='pilot-fixture' AND mfa_enabled AND role='viewer'")" = 1
-          echo "Disposable PostgreSQL restore and identity checks passed."
-  console:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 5305fc124803fdc6c264178dcd08f0e4dc5e62bc
-          persist-credentials: false
+          npm install --no-audit --no-fund --ignore-scripts --save-exact react-router-dom@7.18.8
+          node <<'JS'
+          const fs = require("node:fs");
+          const pkg = require("./package.json");
+          const dest = require.resolve("react-router/dom").slice(process.cwd().length);
+          console.log("Router test adapter",dest);
+          pkg.jest={moduleNameMapper:{"^react-router/dom$":"<rootDir>"+dest}};
+          fs.writeFileSync("package.json",JSON.stringify(pkg,null,2)+"\n");
+          JS
+          test ! -e src/setupTests.js
+          cat > src/setupTests.js <<'JS'
+          // Jest's legacy jsdom environment lacks the standard encoding APIs.
+          import { TextDecoder, TextEncoder } from 'util';
+          if (!globalThis.TextEncoder) globalThis.TextEncoder = TextEncoder;
+          if (!globalThis.TextDecoder) globalThis.TextDecoder = TextDecoder;
+          JS
+          sha256sum package.json package-lock.json src/setupTests.js
+          npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
+          node -e 'const r=require(process.argv[1]); console.log(r.metadata.vulnerabilities); if(r.vulnerabilities["react-router"] || r.metadata.vulnerabilities.critical)process.exit(1)' "$RUNNER_TEMP/audit.json"
       - uses: actions/setup-node@v7.2.0
+        if: matrix.check == 'router'
         with:
           node-version: '20.x'
           package-manager-cache: false
-      - name: Validate the committed console
+      - name: Check console from clean lock under its supported build environment
+        if: matrix.check == 'router'
         working-directory: web
-        env:
-          GENERATE_SOURCEMAP: 'false'
-          REACT_APP_EDITION: community
         run: |
-          npm ci --no-fund --no-audit --ignore-scripts
+          npm ci --ignore-scripts --no-fund --no-audit
           npm run type-check
           npm run lint
           CI=true npm test -- --runInBand
           npm run build
-  review:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
+          sha256sum package.json package-lock.json src/setupTests.js
+      - uses: actions/upload-artifact@v4
+        if: matrix.check != 'pricing'
         with:
-          ref: 5305fc124803fdc6c264178dcd08f0e4dc5e62bc
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Separate deployment and development dependencies and fail on critical alerts
-        shell: bash
-        run: |
-          set -euo pipefail
-          failed=0
-          for dir in web revenueos fabric integrations/convex; do
-            for scope in full runtime; do
-              flags=()
-              if [ "$scope" = runtime ]; then flags+=(--omit=dev); fi
-              result=$(mktemp)
-              status=0
-              (cd "$dir" && npm audit --package-lock-only --ignore-scripts --json "${flags[@]}") > "$result" || status=$?
-              if [ "$status" -gt 1 ]; then exit "$status"; fi
-              python3 - "$result" "$dir" "$scope" <<'PY' || failed=1
-          import sys,json
-          with open(sys.argv[1]) as f:
-              report=json.load(f)
-          assert "error" not in report and report["auditReportVersion"] == 2
-          counts=report["metadata"]["vulnerabilities"]
-          print(sys.argv[2],sys.argv[3], counts)
-          for pkg,item in sorted(report['vulnerabilities'].items()):
-              if item['severity'] in ('critical','high'):
-                  fix=item['fixAvailable']
-                  print(pkg,item['severity'],'direct' if item['isDirect'] else 'transitive',fix)
-          if counts['critical']:
-              sys.exit(1)
-          PY
-              rm -f "$result"
-            done
-          done
-          exit "$failed"
+          name: checked-${{ matrix.check }}
+          path: |
+            ${{ matrix.check == 'router' && 'web' || 'revenueos' }}/package.json
+            ${{ matrix.check == 'router' && 'web' || 'revenueos' }}/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
