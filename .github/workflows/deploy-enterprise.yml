@@ -12,6 +12,10 @@ on:
         required: true
         default: 'production'
 
+# Keep default access read-only. Only jobs that publish or use OIDC can elevate it.
+permissions:
+  contents: read
+
 jobs:
   build-enterprise:
     name: Build Enterprise Image
