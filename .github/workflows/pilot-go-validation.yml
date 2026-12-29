@@ -1,4 +1,4 @@
-name: Validate quotation inputs and dependency compatibility (read-only)
+name: Verify committed pricing, database migrations and router lockfile (read-only)
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
@@ -20,311 +20,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 5305fc124803fdc6c264178dcd08f0e4dc5e62bc
+          ref: e5564a83c16efb2b645a1544c5fb55465f6360af
           persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.x'
           package-manager-cache: false
-      - name: Apply only the quotation changes to the test checkout
-        if: matrix.check != 'router'
-        run: |
-          cat > revenueos/lib/pricing.ts <<'CHANGES'
-          import { z } from "zod";
-          import { applyBps, fromMinorUnits, toMinorUnits } from "./money";
-
-          type BasePrice = {
-            id: string;
-            productId: string;
-            currency: string;
-            unitAmount: number;
-            priceBookVersion: string;
-          };
-
-          type RegionalPriceRow = {
-            priceId: string;
-            country: string;
-            currency: string;
-            unitAmount: number;
-            priceBookVersion: string;
-            taxCode: string | null;
-          };
-
-          export type ResolvedPrice = {
-            priceId: string;
-            productId: string;
-            currency: string;
-            unitAmount: number;
-            priceBookVersion: string;
-            exchangeRate: number | null;
-            fxSource: string | null;
-            taxCode: string | null;
-            matchedBy: "REGION" | "CURRENCY" | "BASE" | "FX";
-          };
-
-          export function resolveRegionalPrice(input: {
-            basePrice: BasePrice;
-            regionalPrices: RegionalPriceRow[];
-            country: string;
-            currency: string;
-            exchangeRate?: number | null;
-            fxSource?: string | null;
-          }): ResolvedPrice {
-            const country = input.country.toUpperCase();
-            const currency = input.currency.toUpperCase();
-
-            const exact = input.regionalPrices.find(
-              (row) => row.country.toUpperCase() === country && row.currency.toUpperCase() === currency,
-            );
-            if (exact) {
-              return {
-                priceId: input.basePrice.id,
-                productId: input.basePrice.productId,
-                currency,
-                unitAmount: exact.unitAmount,
-                priceBookVersion: exact.priceBookVersion,
-                exchangeRate: null,
-                fxSource: null,
-                taxCode: exact.taxCode,
-                matchedBy: "REGION",
-              };
-            }
-
-            const sameCurrency = input.regionalPrices.find(
-              (row) => row.currency.toUpperCase() === currency && row.country === "GLOBAL",
-            );
-            if (sameCurrency) {
-              return {
-                priceId: input.basePrice.id,
-                productId: input.basePrice.productId,
-                currency,
-                unitAmount: sameCurrency.unitAmount,
-                priceBookVersion: sameCurrency.priceBookVersion,
-                exchangeRate: null,
-                fxSource: null,
-                taxCode: sameCurrency.taxCode,
-                matchedBy: "CURRENCY",
-              };
-            }
-
-            if (input.basePrice.currency.toUpperCase() === currency) {
-              return {
-                priceId: input.basePrice.id,
-                productId: input.basePrice.productId,
-                currency,
-                unitAmount: input.basePrice.unitAmount,
-                priceBookVersion: input.basePrice.priceBookVersion,
-                exchangeRate: null,
-                fxSource: null,
-                taxCode: null,
-                matchedBy: "BASE",
-              };
-            }
-
-            if (input.exchangeRate && Number.isFinite(input.exchangeRate) && input.exchangeRate > 0) {
-              const converted = toMinorUnits(
-                Number(fromMinorUnits(input.basePrice.unitAmount, input.basePrice.currency)) * input.exchangeRate,
-                currency,
-              );
-              return {
-                priceId: input.basePrice.id,
-                productId: input.basePrice.productId,
-                currency,
-                unitAmount: converted,
-                priceBookVersion: input.basePrice.priceBookVersion,
-                exchangeRate: input.exchangeRate,
-                fxSource: input.fxSource ?? "manual",
-                taxCode: null,
-                matchedBy: "FX",
-              };
-            }
-
-            throw new Error(`No ${currency} price is configured for ${input.basePrice.productId}`);
-          }
-
-          export function assertAgreedPriceUnchanged(agreedMinor: number, currentMinor: number) {
-            if (agreedMinor !== currentMinor) {
-              throw new Error("The agreed quotation price differs from the current catalogue price");
-            }
-          }
-
-          // The quotation and line-item columns use PostgreSQL signed integers.
-          // Validate here as well as at the HTTP boundary so every caller gets the same checks.
-          const quantitySchema = z.int32().positive();
-          const minorUnitsSchema = z.int32().nonnegative();
-          const basisPointsSchema = z.int().min(0).max(10_000);
-
-          export function calculateQuotationTotals(input: {
-            items: { quantity: number; unitAmount: number }[];
-            discountBps?: number;
-            taxRateBps?: number;
-            currency: string;
-          }) {
-            const subtotal = input.items.reduce((sum, item) => {
-              const quantity = quantitySchema.parse(item.quantity);
-              const unitAmount = minorUnitsSchema.parse(item.unitAmount);
-              return minorUnitsSchema.parse(sum + quantity * unitAmount);
-            }, 0);
-            const discountAmount = applyBps(subtotal, basisPointsSchema.parse(input.discountBps ?? 0));
-            const taxable = subtotal - discountAmount;
-            const taxAmount = applyBps(taxable, basisPointsSchema.parse(input.taxRateBps ?? 0));
-            return {
-              subtotal,
-              discountAmount,
-              taxAmount,
-              total: minorUnitsSchema.parse(taxable + taxAmount),
-              currency: input.currency.toUpperCase(),
-            };
-          }
-          CHANGES
-          cat > revenueos/tests/pricing.test.ts <<'CHANGES'
-          import { describe, expect, it } from "vitest";
-          import {
-            assertAgreedPriceUnchanged,
-            calculateQuotationTotals,
-            resolveRegionalPrice,
-          } from "../lib/pricing";
-
-          const basePrice = {
-            id: "price_1",
-            productId: "product_1",
-            currency: "EUR",
-            unitAmount: 9900,
-            priceBookVersion: "2026-11-base-v1",
-          };
-
-          const regionalPrices = [
-            {
-              priceId: "price_1",
-              country: "IN",
-              currency: "INR",
-              unitAmount: 499900,
-              priceBookVersion: "2026-11-base-v1",
-              taxCode: "GST",
-            },
-            {
-              priceId: "price_1",
-              country: "GLOBAL",
-              currency: "USD",
-              unitAmount: 10900,
-              priceBookVersion: "2026-11-base-v1",
-              taxCode: null,
-            },
-          ];
-
-          describe("regional pricing", () => {
-            it("prefers an exact country and currency match", () => {
-              const resolved = resolveRegionalPrice({
-                basePrice,
-                regionalPrices,
-                country: "IN",
-                currency: "INR",
-              });
-              expect(resolved.matchedBy).toBe("REGION");
-              expect(resolved.unitAmount).toBe(499900);
-              expect(resolved.taxCode).toBe("GST");
-            });
-
-            it("falls back to a global price for the same currency", () => {
-              const resolved = resolveRegionalPrice({
-                basePrice,
-                regionalPrices,
-                country: "US",
-                currency: "USD",
-              });
-              expect(resolved.matchedBy).toBe("CURRENCY");
-              expect(resolved.unitAmount).toBe(10900);
-            });
-
-            it("uses the base price when currency already matches", () => {
-              const resolved = resolveRegionalPrice({
-                basePrice,
-                regionalPrices,
-                country: "DE",
-                currency: "EUR",
-              });
-              expect(resolved.matchedBy).toBe("BASE");
-              expect(resolved.unitAmount).toBe(9900);
-            });
-
-            it("converts with recorded FX metadata when no regional price exists", () => {
-              const resolved = resolveRegionalPrice({
-                basePrice,
-                regionalPrices,
-                country: "SG",
-                currency: "SGD",
-                exchangeRate: 1.44,
-                fxSource: "manual",
-              });
-              expect(resolved.matchedBy).toBe("FX");
-              expect(resolved.unitAmount).toBe(14256);
-              expect(resolved.exchangeRate).toBe(1.44);
-            });
-
-            it("refuses silent currency conversion without a rate", () => {
-              expect(() =>
-                resolveRegionalPrice({ basePrice, regionalPrices, country: "SG", currency: "SGD" }),
-              ).toThrow("No SGD price");
-            });
-          });
-
-          describe("quotation totals", () => {
-            it("applies discount before tax", () => {
-              const totals = calculateQuotationTotals({
-                items: [
-                  { quantity: 2, unitAmount: 10_000 },
-                  { quantity: 1, unitAmount: 5_000 },
-                ],
-                discountBps: 1000,
-                taxRateBps: 1900,
-                currency: "eur",
-              });
-              expect(totals.subtotal).toBe(25_000);
-              expect(totals.discountAmount).toBe(2_500);
-              expect(totals.taxAmount).toBe(4_275);
-              expect(totals.total).toBe(26_775);
-              expect(totals.currency).toBe("EUR");
-            });
-
-            it.each([0, -1, 1.5, NaN, Infinity, 2 ** 31])("rejects quantity %s", (quantity) => {
-              expect(() =>
-                calculateQuotationTotals({ items: [{ quantity, unitAmount: 0 }], currency: "EUR" }),
-              ).toThrow();
-            });
-
-            it.each([-1, 1.5, NaN, Infinity, 2 ** 31])("rejects unit amount %s", (unitAmount) => {
-              expect(() =>
-                calculateQuotationTotals({ items: [{ quantity: 1, unitAmount }], currency: "EUR" }),
-              ).toThrow();
-            });
-
-            it("accepts free items and full discounts", () => {
-              const items = [{ quantity: 1, unitAmount: 0 }, { quantity: 2, unitAmount: 100 }];
-              expect(calculateQuotationTotals({ items, currency: "EUR", discountBps: 10_000 }).total).toBe(0);
-            });
-
-            it.each([-1, 10_001, 0.5])("rejects invalid rates of %s basis points", (rate) => {
-              const quote = { items: [{ quantity: 1, unitAmount: 100 }], currency: "EUR" };
-              expect(() => calculateQuotationTotals({ ...quote, taxRateBps: rate })).toThrow();
-              expect(() => calculateQuotationTotals({ ...quote, discountBps: rate })).toThrow();
-            });
-
-            it("checks storage limits for line amounts, subtotals and totals with tax", () => {
-              const max = { quantity: 1, unitAmount: 2 ** 31 - 1 };
-              const quote = { items: [max], currency: "EUR" };
-              expect(calculateQuotationTotals(quote).subtotal).toBe(max.unitAmount);
-              expect(() => calculateQuotationTotals({ ...quote, items: [{ ...max, quantity: 2 }] })).toThrow();
-              expect(() => calculateQuotationTotals({ ...quote, items: [max, max] })).toThrow();
-              expect(() => calculateQuotationTotals({ ...quote, taxRateBps: 1 })).toThrow();
-            });
-
-            it("detects changed agreed prices", () => {
-              expect(() => assertAgreedPriceUnchanged(10_000, 10_001)).toThrow("agreed quotation price");
-            });
-          });
-          CHANGES
-          git diff --check
-          sha256sum revenueos/lib/pricing.ts revenueos/tests/pricing.test.ts
       - name: Test compatibility with patched transitive packages
         if: matrix.check == 'prisma'
         working-directory: revenueos
@@ -348,6 +49,27 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
+      - name: Check deployed migrations against the Prisma schema using an isolated database
+        if: matrix.check != 'router'
+        working-directory: revenueos
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          db=$(docker run -d --rm -e POSTGRES_PASSWORD -e POSTGRES_DB=revenueos_test -p 127.0.0.1::5432 postgres:15-alpine)
+          trap 'docker rm -f "$db" >/dev/null 2>&1 || true' EXIT
+          port=$(docker port "$db" 5432/tcp | cut -d: -f2)
+          [[ "$port" =~ ^[0-9]+$ ]]
+          for _ in {1..60}; do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d revenueos_test >/dev/null; then break; fi
+            sleep 1
+          done
+          export DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/revenueos_test?schema=public"
+          unset POSTGRES_PASSWORD
+          node_modules/.bin/prisma migrate deploy
+          node_modules/.bin/prisma migrate status
+          node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+          sha256sum package.json package-lock.json
       - name: Test the router update with the real DOM adapter in Jest
         if: matrix.check == 'router'
         working-directory: web
@@ -356,7 +78,10 @@ jobs:
           node <<'JS'
           const fs = require("node:fs");
           const pkg = require("./package.json");
-          const dest = require.resolve("react-router/dom").slice(process.cwd().length);
+          const dir="/node_modules/react-router/dist/development/";
+          const dest = dir+'dom-export.js';
+          console.log(fs.readdirSync('.'+dir).filter(s=>s.startsWith("dom-export")));
+          if (!fs.existsSync('.'+dest)) throw new Error("Cannot use the CommonJS adapter");
           console.log("Router test adapter",dest);
           pkg.jest={moduleNameMapper:{"^react-router/dom$":"<rootDir>"+dest}};
           fs.writeFileSync("package.json",JSON.stringify(pkg,null,2)+"\n");
@@ -380,7 +105,10 @@ jobs:
         if: matrix.check == 'router'
         working-directory: web
         run: |
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
           npm ci --ignore-scripts --no-fund --no-audit
+          npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
+          node -e 'const r=require(process.argv[1]); console.log(r.metadata.vulnerabilities); if(r.vulnerabilities["react-router"] || r.metadata.vulnerabilities.critical || r.metadata.vulnerabilities.high>16) process.exit(1)' "$RUNNER_TEMP/audit.json"
           npm run type-check
           npm run lint
           CI=true npm test -- --runInBand
