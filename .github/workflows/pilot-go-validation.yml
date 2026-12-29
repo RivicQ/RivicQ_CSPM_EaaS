@@ -1,4 +1,4 @@
-name: Pilot Go dependency validation (one-time)
+name: Pilot dependency and integration verification (one-time)
 
 on:
   push:
@@ -11,43 +11,33 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: 199c3c25bb463224fe7d7a1b69961ff28bc98289
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
-      - name: Resolve targeted security updates
+      - name: Resolve and verify the go-jose maintenance release
         run: |
-          go get go@1.26.12
-          go version
-          go get golang.org/x/net@v0.64.0 \
-            go.opentelemetry.io/otel@v1.47.0 \
-            go.opentelemetry.io/otel/sdk@v1.47.0 \
-            go.opentelemetry.io/otel/trace@v1.47.0 \
-            go.opentelemetry.io/otel/metric@v1.47.0 \
-            go.opentelemetry.io/otel/sdk/metric@v1.47.0 \
-            go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.47.0 \
-            go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0
+          go get github.com/go-jose/go-jose/v4@v4.1.6
           go mod tidy
           go mod verify
+          git diff --check
           git diff -- go.mod go.sum
-          git diff --binary -- go.mod go.sum > "$RUNNER_TEMP/pilot-go-dependencies.patch"
-          test -s "$RUNNER_TEMP/pilot-go-dependencies.patch"
-      - name: Save proposed manifest and lockfile changes
-        uses: actions/upload-artifact@v4
-        with:
-          name: pilot-go-dependencies
-          path: ${{ runner.temp }}/pilot-go-dependencies.patch
-          retention-days: 3
-      - name: Validate build and Go tests
+          git hash-object go.mod go.sum
+      - name: Validate module graph, tests and Enterprise build
         run: |
           go test -mod=readonly -short -count=1 ./...
           go build -mod=readonly -tags enterprise -o /dev/null ./cmd/server/enterprise/
-      - name: Rescan Go source against the vulnerability database
+      - name: Check all imported packages
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          "$(go env GOPATH)/bin/govulncheck" ./...
+          "$(go env GOPATH)/bin/govulncheck" -scan package -show verbose ./...
+      - name: Check reachable symbols
+        if: success() || failure()
+        run: |
+          "$(go env GOPATH)/bin/govulncheck" -show verbose ./...
