@@ -1,4 +1,4 @@
-name: Pilot dependency review (read-only)
+name: Pilot package compatibility tests (read-only)
 
 on:
   push:
@@ -9,13 +9,24 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        area: [web, fabric, revenueos, integrations/convex]
+        include:
+          - {area: web, node: '20.x', name: web}
+          - {area: fabric, node: '24.x', name: fabric}
+          - {area: revenueos, node: '22.x', name: revenueos}
+          - {area: integrations/convex, node: '24.x', name: convex}
+    defaults:
+      run:
+        working-directory: ${{ matrix.area }}
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      GENERATE_SOURCEMAP: 'false'
+      REACT_APP_EDITION: community
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,47 +34,101 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24.x'
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - name: Compare locked and compatible dependency versions without installing scripts
-        working-directory: ${{ matrix.area }}
+      - name: Generate a candidate from the checked-in dependency definitions
         env:
           npm_config_ignore_scripts: 'true'
           npm_config_fund: 'false'
         run: |
           set -eo pipefail
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --no-audit
-          fi
-          report() {
-            rc=0
-            npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || rc=$?
-            test "$rc" -le 1
-            node - "$RUNNER_TEMP/audit.json" <<'JS'
-          const result = require(process.argv[2]);
-          if (!result.metadata || !result.vulnerabilities) throw new Error('Audit unavailable');
-          const lock = require('./package-lock.json').packages;
-          console.log('Counts:',JSON.stringify(result.metadata.vulnerabilities));
-          for (const [name, info] of Object.entries(result.vulnerabilities)) {
-            const issues = info.via.filter(x=>typeof x==='object' && ['critical','high'].includes(x.severity));
-            if (!issues.length) continue;
-            console.log('Package:',name,info.severity,info.nodes.map(p=>lock[p]?.version).join(','), 'affected:', issues.map(i=>i.range).join(';'));
-          }
-          for (const name of ['vite','vitest','tinypool','better-auth','@convex-dev/better-auth','websocket-driver','shell-quote','proxy-addr','cross-spawn','marked']) {
-            if (lock['node_modules/'+name]) console.log('Tracked:',name,lock['node_modules/'+name].version);
-          }
-          JS
-          }
-          report
-          npm audit fix --package-lock-only --no-fund > "$RUNNER_TEMP/update.log" || test "$?" -eq 1
-          report
-          git diff --stat
           case "$PWD" in
-            */web) packages='websocket-driver proxy-addr cross-spawn shell-quote' ;;
-            */fabric) packages='vite @vitejs/plugin-react' ;;
-            */revenueos) packages='vitest tinypool' ;;
-            */convex) packages='better-auth @convex-dev/better-auth' ;;
+            */web)
+              npm pkg set overrides.websocket-driver=0.8.3 overrides.dompurify=3.5.2
+              npm install --package-lock-only --no-audit --save-exact axios@1 react-router-dom@7
+              ;;
+            */fabric)
+              npm install --package-lock-only --no-audit -D --save-exact vite@7 @vitejs/plugin-react@5
+              npm install --package-lock-only --no-audit --save-exact react-router-dom@7
+              ;;
+            */revenueos)
+              npm install --package-lock-only --no-audit -D --save-exact vitest@4
+              ;;
+            */convex)
+              npm install --package-lock-only --no-audit --save-exact better-auth@1.7.32 @convex-dev/better-auth@0.13.1
+              ;;
           esac
-          for pkg in $packages; do
-            echo "Latest version for $pkg: $(npm view "$pkg" version)"
-          done
+          npm audit fix --package-lock-only --json > "$RUNNER_TEMP/fix.json" || test "$?" -eq 1
+          npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
+          node - "$RUNNER_TEMP/audit.json" <<'JS'
+          const r = require(process.argv[2]);
+          const v = r.metadata.vulnerabilities;
+          const p = require('./package-lock.json').packages;
+          console.log("Result:", JSON.stringify(v));
+          for (const [name, info] of Object.entries(r.vulnerabilities)) {
+            if (info.via.some(a=>typeof a==='object' && ['critical','high'].includes(a.severity))) console.log('Remaining:',name,info.severity);
+          }
+          for (const name of ['vite','@vitejs/plugin-react','vitest','tinypool','better-auth','@convex-dev/better-auth','websocket-driver','shell-quote','proxy-addr','cross-spawn','marked','dompurify','react-router-dom','axios']) {
+            if (p['node_modules/'+name]) console.log('Selected:',name,p['node_modules/'+name].version);
+          }
+          if(v.critical!==0) throw new Error("Unresolved critical dependency advisory");
+          JS
+          git diff --stat
+          sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
+      - name: Verify clean locked installation
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify web compilation and regression suite
+        if: matrix.name == 'web'
+        run: |
+          npm run type-check
+          npm run lint
+          CI=true npm test -- --runInBand
+          CI=false npm run build
+          test -s build/index.html
+          test -s node_modules/marked/lib/marked.umd.js
+      - name: Validate the static Graph demo
+        if: matrix.name == 'fabric'
+        run: |
+          npm run build
+          test -s dist/index.html
+          grep -q '/RivicQ_CSPM_EaaS/fabric/' dist/index.html
+      - name: Run RevenueOS checks without a live database or email
+        if: matrix.name == 'revenueos'
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
+        run: |
+          npm run db:generate
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - name: Check Convex scaffold imports and transpilation offline
+        if: matrix.name == 'convex'
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import ts from 'typescript';
+          import {betterAuth} from 'better-auth';
+          import {convex} from '@convex-dev/better-auth/plugins';
+          import {getAuthConfigProvider} from '@convex-dev/better-auth/auth-config';
+          for (const fn of [betterAuth,convex,getAuthConfigProvider]) assert.equal(typeof fn, "function");
+          for (const file of fs.readdirSync('convex').filter(p=>p.endsWith('.ts'))) {
+            let r = ts.transpileModule(fs.readFileSync('convex/'+file,'utf8'), {fileName:file,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ESNext}});
+            assert.equal(r.diagnostics.length,0,file);
+          }
+          console.log('Convex scaffold imports and transpilation passed.');
+          JS
+      - name: Confirm manifests are unchanged by tests
+        run: |
+          sha256sum --check "$RUNNER_TEMP/expected"
+          cat "$RUNNER_TEMP/expected"
+          git diff --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-${{ matrix.name }}
+          path: |
+            ${{ matrix.area }}/package.json
+            ${{ matrix.area }}/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
