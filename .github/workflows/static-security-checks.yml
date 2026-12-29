@@ -53,6 +53,27 @@ jobs:
           }
           console.log('Registration and marketing routing regression checks passed.');
           JS
+
+  demo-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Verify the assembled static site and sanitizer assets
+        env:
+          REACT_APP_EDITION: community
+          REACT_APP_API_URL: ''
+          GENERATE_SOURCEMAP: 'false'
+        run: |
+          bash scripts/build-pages.sh
+          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
+          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
       - name: Verify documentation sanitization in a local headless browser
         run: |
           python3 - <<'PY'
@@ -65,22 +86,24 @@ jobs:
           import tempfile
           import threading
 
-          # Exercise the actual docs reader and pinned sanitizer against synthetic
-          # Marked output; no external sites, accounts or production data.
+          # Exercise both libraries from the assembled site with synthetic Markdown.
+          # Limit the local server to a disposable copy of the test documents.
           with tempfile.TemporaryDirectory() as work:
               root = pathlib.Path(work) / "site"
               root.mkdir()
               (root / "assets").mkdir()
-              html = pathlib.Path("docs/read.html").read_text()
+              built = pathlib.Path("web/build/docs")
+              html = (built / "read.html").read_text(encoding="utf-8")
               html = re.sub(r'<link\b[^>]*>', '', html, flags=re.I|re.S)
-              html = re.sub(r'<script\s+src="https://cdn\.jsdelivr\.net/npm/marked[^"]+"\s*></script>',
-                            '<script>window.marked = {parse: md => md};</script>', html)
               html = re.sub(r'<script\s+src="[^"]+"\s+defer></script>', '', html)
-              assert "window.marked = {parse: md => md}" in html
+              assert 'src="assets/marked.umd.js"' in html
+              assert 'src="assets/purify.min.js"' in html
+              assert not re.search(r'<script[^>]*src="(?:https?:)?//', html)
               (root / "read.html").write_text(html)
-              shutil.copy("docs/assets/purify.min.js", root / "assets/purify.min.js")
+              for name in ("purify.min.js", "marked.umd.js"):
+                  shutil.copy(built / "assets" / name, root / "assets" / name)
               (root / "CLIENT_ARCHITECTURE.md").write_text(
-                  '<h2>SAFE_MARKER</h2><a href="PILOT_READINESS.md">Pilot</a>'
+                  '## SAFE_MARKER\n\n[Pilot](PILOT_READINESS.md)\n\n'
                   '<span onclick="void(0)">Text</span><script>void(0)</script>'
                   '<a href="javascript:void(0)">Unsafe link</a>'
               )
@@ -105,7 +128,7 @@ jobs:
 
                   try:
                       article = render()
-                      assert "SAFE_MARKER" in article, article
+                      assert "<h2>SAFE_MARKER</h2>" in article, article
                       assert 'href="read.html?doc=PILOT_READINESS.md"' in article, article
                       assert "onclick=" not in article and "<script" not in article, article
                       assert "javascript:" not in article, article
@@ -119,24 +142,3 @@ jobs:
                       thread.join()
           print("Documentation sanitization, allowlist and fail-closed checks passed.")
           PY
-
-  demo-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Verify the assembled static site and sanitizer assets
-        env:
-          REACT_APP_EDITION: community
-          REACT_APP_API_URL: ''
-          GENERATE_SOURCEMAP: 'false'
-        run: |
-          bash scripts/build-pages.sh
-          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
-          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
