@@ -23,6 +23,8 @@ claims. Legend:
 | Policy gate / fail-on | **T** | `internal/intelligence/{failon,policy}.go`; CLI exit codes 0/1 | BLOCK/WARN verified live. |
 | PQC readiness / classification | **T** | `internal/intelligence/pqc_class.go`, `internal/quantum/*`; `pqc_readiness` field | Classification only; no key extraction. |
 | Qiskit / quantum provider | **P** | `internal/quantum/qiskitprofile`, `internal/quantum/{provider,ibmquantum}` | Provider/registry tested; live IBM path connector-dependent. |
+| Quantum research companion (Qiskit/Aer, agility, CBOM validation) | **T** | `sdk/python/rivicq_qiskit/{experiments,agility}.py` + tests; `scripts/quantum-setup.sh`; `docs/engineering/QUANTUM_QISKIT_WORKSTREAM.md` | Local Aer simulation only; pinned `qiskit==2.6.3`/`qiskit-aer==0.18.4`; no IBM Quantum hardware. |
+| Open-source scanner benchmark | **T** | `benchmarks/corpora.json`; `scripts/run_oss_benchmark.py`; `docs/engineering/BENCHMARK_RESULTS.md` | Throughput/inventory on pinned third-party corpora; not an accuracy claim. |
 | Firmware static analysis | **T** | `internal/firmware` (+tests); `rivicq firmware scan/cbom/compare` | Static/string-based only. No execution/flashing. |
 | Device identity / X.509 | **T** | `internal/identity` (+tests); `rivicq identity scan` | Parses cert/identity artifacts. |
 | Hardware / RoT attestation | **P** | `internal/hardware` (+test); `internal/quantum/attestation*.go` | Attestation claims must be validated per-vendor. |
@@ -37,6 +39,7 @@ claims. Legend:
 | Observability | **P** | `internal/observability`; **no tests** | |
 | Editions & licensing | **T** | `internal/edition` (+test); OSS `:8080` / Ent `:9090` | |
 | Cloud connectors (AWS/Azure/GCP/IBM) | **C** | `internal/{aws,azure,gcp,ibm}cloud`; **no tests** | Need live creds; unverified here. |
+| Integration connectors (Vanta, IBM Key Protect, IBM QRadar) | **T/C** | `internal/connectors`, `internal/vanta`, `internal/ibmconnectors` (+tests); `internal/api/enterprise/integrations.go`; unit + `-tags integration` Postgres tests | Connector lifecycle and sync are tested against local contract servers; live provider accounts still need credentials. |
 | Kubernetes / Cilium | **C** | `internal/cilium`, `internal/operator`; **no tests** | |
 | Platform (billing/leads/IBM/payments/notifications) | **I** | `internal/platform/*` (+`platform_test.go`) | Mix of real handlers and demo/stub targets. |
 | Scheduling / retries / jobs | **P** | `internal/discovery/scan_manager.go` | Enterprise scheduling depth under review (Phase 7). |

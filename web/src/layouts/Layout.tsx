@@ -64,6 +64,7 @@ import {
   HelpOutline,
   BugReport,
   MailOutline,
+  Extension,
 } from '@mui/icons-material';
 import BomRibbon from '../components/bom/BomRibbon';
 import { motion } from 'framer-motion';
@@ -247,6 +248,7 @@ const Layout: React.FC = () => {
     '/enterprise/quantum': <Psychology />,
     '/enterprise/multicloud': <Cloud />,
     '/enterprise/inventory': <Storage />,
+    '/enterprise/integrations': <Extension />,
     '/enterprise/cspm': <GppGood />,
     '/enterprise/conformance-packs': <FactCheck />,
     '/enterprise/terraform': <GitHub />,

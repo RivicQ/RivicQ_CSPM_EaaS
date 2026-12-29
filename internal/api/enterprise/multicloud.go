@@ -1,12 +1,12 @@
 package enterprise
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
 	"github.com/sirupsen/logrus"
 )
@@ -121,20 +121,21 @@ func (h *MultiCloudHandler) ListCloudAccounts(c *gin.Context) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	var accounts []CloudAccount
+	accounts := []CloudAccount{}
 	for rows.Next() {
 		var account CloudAccount
-		var regions, services []byte
+		var regions, services pq.StringArray
 		err := rows.Scan(
 			&account.ID, &account.TenantID, &account.Provider, &account.AccountID,
 			&account.AccountName, &account.OrganizationID, &regions, &services,
 			&account.Status, &account.LastScanAt,
 		)
 		if err != nil {
+			h.logger.Error("Failed to scan cloud account: ", err)
 			continue
 		}
-		_ = json.Unmarshal(regions, &account.Regions)
-		_ = json.Unmarshal(services, &account.Services)
+		account.Regions = []string(regions)
+		account.Services = []string(services)
 		accounts = append(accounts, account)
 	}
 
@@ -160,9 +161,6 @@ func (h *MultiCloudHandler) AddCloudAccount(c *gin.Context) {
 	account.ID = uuid.New()
 	account.TenantID = tenantID
 
-	regionsJSON, _ := json.Marshal(account.Regions)
-	servicesJSON, _ := json.Marshal(account.Services)
-
 	query := `
 		INSERT INTO cloud_accounts 
 		(id, tenant_id, provider, account_id, account_name, organization_id, regions, services, status)
@@ -170,7 +168,7 @@ func (h *MultiCloudHandler) AddCloudAccount(c *gin.Context) {
 	`
 	_, err := h.db.Exec(query,
 		account.ID, tenantID, account.Provider, account.AccountID,
-		account.AccountName, account.OrganizationID, regionsJSON, servicesJSON, "active",
+		account.AccountName, account.OrganizationID, pq.Array(account.Regions), pq.Array(account.Services), "active",
 	)
 	if err != nil {
 		h.logger.Error("Failed to add cloud account: ", err)
@@ -186,6 +184,10 @@ func (h *MultiCloudHandler) AddCloudAccount(c *gin.Context) {
 func (h *MultiCloudHandler) UpdateCloudAccount(c *gin.Context) {
 	if !enterpriseDBReady(h.db) {
 		abortIfNoDB(c, h.db)
+		return
+	}
+	tenantID, ok := mutatingTenantIDFor(c)
+	if !ok {
 		return
 	}
 	id := c.Param("id")
@@ -206,9 +208,6 @@ func (h *MultiCloudHandler) UpdateCloudAccount(c *gin.Context) {
 		return
 	}
 
-	regionsJSON, _ := json.Marshal(req.Regions)
-	servicesJSON, _ := json.Marshal(req.Services)
-
 	query := `
 		UPDATE cloud_accounts 
 		SET account_name = COALESCE(NULLIF($1, ''), account_name),
@@ -216,11 +215,15 @@ func (h *MultiCloudHandler) UpdateCloudAccount(c *gin.Context) {
 		    services = COALESCE($3, services),
 		    status = COALESCE(NULLIF($4, ''), status),
 		    updated_at = NOW()
-		WHERE id = $5
+		WHERE id = $5 AND tenant_id = $6
 	`
-	_, err = h.db.Exec(query, req.AccountName, regionsJSON, servicesJSON, req.Status, accountID)
+	result, err := h.db.Exec(query, req.AccountName, pq.Array(req.Regions), pq.Array(req.Services), req.Status, accountID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update cloud account"})
+		return
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Cloud account not found"})
 		return
 	}
 
@@ -232,6 +235,10 @@ func (h *MultiCloudHandler) DeleteCloudAccount(c *gin.Context) {
 		abortIfNoDB(c, h.db)
 		return
 	}
+	tenantID, ok := mutatingTenantIDFor(c)
+	if !ok {
+		return
+	}
 	id := c.Param("id")
 	accountID, err := uuid.Parse(id)
 	if err != nil {
@@ -239,9 +246,13 @@ func (h *MultiCloudHandler) DeleteCloudAccount(c *gin.Context) {
 		return
 	}
 
-	_, err = h.db.Exec("DELETE FROM cloud_accounts WHERE id = $1", accountID)
+	result, err := h.db.Exec("DELETE FROM cloud_accounts WHERE id = $1 AND tenant_id = $2", accountID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete cloud account"})
+		return
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Cloud account not found"})
 		return
 	}
 

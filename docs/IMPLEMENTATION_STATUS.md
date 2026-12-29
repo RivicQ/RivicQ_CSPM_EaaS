@@ -1,6 +1,6 @@
 # Implementation status
 
-Evidence-based snapshot refreshed on the current integration branch during the 2026-12-07 pilot-hardening pass. The Pages pilot gate and composite build verification were added on 2026-11-14. The EaaS rows reflect the standalone build merged into `main` in `2720da2`. EaaS is a separate product surface: it does not change any CSPM result, pilot claim, or score. Classification:
+Evidence-based snapshot refreshed on the current integration branch during the 2026-12-07 pilot-hardening pass and the 2026-12-29 engineering audit/benchmark/quantum pass. The Pages pilot gate and composite build verification were added on 2026-11-14. The EaaS rows reflect the standalone build merged into `main` in `2720da2`. EaaS is a separate product surface: it does not change any CSPM result, pilot claim, or score. Classification:
 
 > Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
@@ -35,7 +35,12 @@ All rows in the table below are CSPM only; EaaS starts in the section after it.
 | GitHub Pages public scan | BLOCKED | Static SPA; no production API | Deploy API or use CLI |
 | Pages pilot gate + capability manifest | VERIFIED | `docs/PILOT_READINESS.md`, `docs/PILOT_ONBOARDING.md`, `docs/CAPABILITIES.yaml`, `/pilot/` | Keep the manifest aligned with every phase |
 | Composite Pages build verification | VERIFIED | `scripts/build-pages.sh` calls `scripts/verify-pages-build.sh`; both Pages workflows run it | Treat a failed verification as a failed deploy |
-| Cloud connectors | BLOCKED | Need customer credentials | Empty state when missing |
+| Cloud connectors | BLOCKED | Need customer credentials | Empty state when missing; see Integration connector hub |
+| Integration connector hub (Vanta, IBM Key Protect, IBM QRadar) | TESTED (live external APIs BLOCKED) | `internal/connectors`, `internal/vanta`, `internal/ibmconnectors`, `internal/api/enterprise/integrations.go`, `web/src/pages/enterprise/Integrations.tsx`; unit tests + `-tags integration` Postgres tests pass | Set `RIVICQ_INTEGRATION_ENCRYPTION_KEY`; live provider runs need customer credentials and Vanta admin consent |
+| Enterprise UI honest data states (Multi-Cloud, CNCF, Terraform, Conformance Packs) | VERIFIED | `web/src/pages/enterprise/{MultiCloud,CNCF,Terraform,ConformancePacks,Integrations}.tsx`; `npm --prefix web run type-check` and build pass | Remaining enterprise pages still need a fabrication audit |
+| Repository audit + gap register | VERIFIED | `docs/engineering/PHASE_1_REPOSITORY_AUDIT.md` (architecture, ER, API inventory, security/integration gaps, test baseline) | Keep aligned each pass |
+| Open-source scanner benchmark | TESTED (LIMITED: throughput/inventory only) | `benchmarks/corpora.json`, `scripts/run_oss_benchmark.py`, `docs/engineering/BENCHMARK_RESULTS.md`; 4 SHA-256-pinned corpora, 3 runs each | Not an accuracy claim; live scan run is local |
+| Quantum/Qiskit research companion | TESTED (LIMITED: local Aer simulation) | `sdk/python/rivicq_qiskit/{experiments,agility}.py` + tests; `scripts/quantum-setup.sh`; `docs/engineering/quantum-benchmark.json`; pinned `qiskit==2.6.3`, `qiskit-aer==0.18.4` | IBM Quantum hardware execution BLOCKED on credentials; production scoring remains Go |
 | SSO ACS handshake | NOT_IMPLEMENTED | Config store only | Operator IdP task |
 | Live Infineon MCU / HSM key inspection | NOT_IMPLEMENTED | Out of scope | Interface docs only |
 | Integrations Convex/Stripe/Better Auth | NOT_IMPLEMENTED | Scaffolds in `integrations/` | Do not wire as live |

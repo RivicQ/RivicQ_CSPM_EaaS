@@ -69,7 +69,7 @@ func (h *CNCFHandler) ListTools(c *gin.Context) {
 
 	query := `
 		SELECT id, tenant_id, tool_name, tool_type, version, endpoint, status, 
-		       configuration, last_health_check
+		       configuration, last_health_check_at
 		FROM cncf_tools 
 		WHERE tenant_id = $1
 	`
@@ -87,7 +87,7 @@ func (h *CNCFHandler) ListTools(c *gin.Context) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	var tools []CNCFPlugin
+	tools := []CNCFPlugin{}
 	for rows.Next() {
 		var tool CNCFPlugin
 		var config []byte
@@ -152,6 +152,10 @@ func (h *CNCFHandler) UpdateTool(c *gin.Context) {
 		abortIfNoDB(c, h.db)
 		return
 	}
+	tenantID, ok := mutatingTenantIDFor(c)
+	if !ok {
+		return
+	}
 	id := c.Param("id")
 	toolID, err := uuid.Parse(id)
 	if err != nil {
@@ -175,11 +179,15 @@ func (h *CNCFHandler) UpdateTool(c *gin.Context) {
 		    status = COALESCE(NULLIF($2, ''), status),
 		    version = COALESCE(NULLIF($3, ''), version),
 		    updated_at = NOW()
-		WHERE id = $4
+		WHERE id = $4 AND tenant_id = $5
 	`
-	_, err = h.db.Exec(query, req.Endpoint, req.Status, req.Version, toolID)
+	result, err := h.db.Exec(query, req.Endpoint, req.Status, req.Version, toolID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update tool"})
+		return
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tool not found"})
 		return
 	}
 
@@ -191,6 +199,10 @@ func (h *CNCFHandler) DeleteTool(c *gin.Context) {
 		abortIfNoDB(c, h.db)
 		return
 	}
+	tenantID, ok := mutatingTenantIDFor(c)
+	if !ok {
+		return
+	}
 	id := c.Param("id")
 	toolID, err := uuid.Parse(id)
 	if err != nil {
@@ -198,9 +210,13 @@ func (h *CNCFHandler) DeleteTool(c *gin.Context) {
 		return
 	}
 
-	_, err = h.db.Exec("DELETE FROM cncf_tools WHERE id = $1", toolID)
+	result, err := h.db.Exec("DELETE FROM cncf_tools WHERE id = $1 AND tenant_id = $2", toolID, tenantID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete tool"})
+		return
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tool not found"})
 		return
 	}
 

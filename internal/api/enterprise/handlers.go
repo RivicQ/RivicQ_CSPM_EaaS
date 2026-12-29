@@ -94,6 +94,7 @@ func SetupRoutes(router *gin.RouterGroup, db *database.DB, logger *logrus.Logger
 	quantumHandler := NewQuantumAttestationHandler(enterpriseDB, logger, quantumRegistry)
 	apiKeyManager := NewAPIKeyManager(enterpriseDB, logger)
 	webhookManager := NewWebhookManager(enterpriseDB, logger)
+	integrationHandler := NewIntegrationHandler(enterpriseDB, logger)
 	auditViewer := NewAuditViewer(enterpriseDB, logger)
 
 	// Setup Enterprise-specific routes.
@@ -108,6 +109,7 @@ func SetupRoutes(router *gin.RouterGroup, db *database.DB, logger *logrus.Logger
 	// enterpriseAuth already set from SetupStandardAuth above
 	apiKeyManager.SetupRoutes(router, enterpriseAuth)
 	webhookManager.SetupRoutes(router, enterpriseAuth)
+	integrationHandler.SetupRoutes(router, enterpriseAuth)
 	auditViewer.SetupRoutes(router, enterpriseAuth)
 
 	// Enhanced CBOM Management with IBMQ Attestation

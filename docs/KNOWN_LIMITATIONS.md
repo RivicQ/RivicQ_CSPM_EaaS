@@ -79,6 +79,9 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 ## Enterprise (private beta)
 
 - Cloud inventory and external connectors need real credentials; without them the UI/API should present unconfigured or empty states, not fabricated estates.
+- The open-source scanner benchmark (`scripts/run_oss_benchmark.py`, `docs/engineering/BENCHMARK_RESULTS.md`) records throughput and inventory on four pinned third-party corpora (downloaded at run time, SHA-256 verified). It does not measure precision/recall and timings vary with host load; the self-authored scanner corpus remains a regression harness only.
+- The Python quantum companion (`sdk/python`, Qiskit 2.6.3 / Aer 0.18.4 pinned on Python 3.13) runs local Aer simulations and deterministic crypto-agility/CBOM validation only. It does not execute on IBM Quantum hardware, does not break real cryptography, and is not required for production scoring (the Go `internal/quantum` layer is authoritative).
+- The integration connector hub (`/api/v1/integrations`) needs `RIVICQ_INTEGRATION_ENCRYPTION_KEY` (base64, 32 bytes) before connectors can be created; without it creation returns `503` with `credential_key_unavailable`. Vanta, IBM Key Protect and IBM QRadar provider calls are verified in tests against contract-faithful local servers, not live customer accounts; IBM Key Protect and QRadar sync reads key/offense metadata only and never key material. Public Vanta OAuth requires admin consent in the Vanta console.
 - SSO configuration support may exist, but a complete SAML/OIDC IdP ACS/login handshake is an operator integration task and should be validated per environment.
 - Compliance outputs are **control mappings/evidence aids**, not certifications.
 - RBAC roles (Admin, Operator, Analyst, Viewer) are intended for covered routes; verify admin-only enforcement for mutating SSO/cloud-connector/API-key/webhook/workspace operations in the deployed build.

@@ -7,7 +7,7 @@
 schema: rivicq.capabilities/v1
 product: RivicQ CSPM
 edition: community
-last_reviewed: "2026-12-07"
+last_reviewed: "2026-12-29"
 current_status: "PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION."
 next_move: "Validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap."
 status_source: docs/IMPLEMENTATION_STATUS.md
@@ -135,6 +135,22 @@ features:
     pilot_use: "Report local readiness scores with a clear label."
     limitation: "Not an IBM Quantum job or hardware attestation."
 
+  - id: qiskit-research-sdk
+    name: "Qiskit/Aer research companion and crypto-agility planner"
+    status: limited
+    surfaces: [cli]
+    evidence: "sdk/python/rivicq_qiskit/{pipeline,experiments,agility}.py; sdk/python/rivicq_qiskit/test_*.py; scripts/quantum-setup.sh; scripts/quantum_benchmark.py; docs/engineering/QUANTUM_QISKIT_WORKSTREAM.md"
+    pilot_use: "Run local Aer experiments (Bell, Bernstein-Vazirani, Grover) and deterministic crypto-agility/CBOM validation CLI for research; production scoring stays in Go."
+    limitation: "Pinned qiskit==2.6.3 / qiskit-aer==0.18.4 verified on Python 3.13; local simulation only, not IBM Quantum hardware; no attack on real cryptography."
+
+  - id: oss-benchmark-harness
+    name: "Pinned open-source scanner benchmark harness"
+    status: limited
+    surfaces: [cli]
+    evidence: "benchmarks/corpora.json; scripts/run_oss_benchmark.py; docs/engineering/BENCHMARK_RESULTS.md; docs/engineering/PHASE_1_REPOSITORY_AUDIT.md"
+    pilot_use: "Reproduce throughput and inventory measurements on four SHA-256-pinned open-source corpora (Tink, CIRCL, Kyber, CycloneDX examples)."
+    limitation: "Measures throughput/inventory only, not precision/recall; corpora are downloaded at run time and not committed."
+
   - id: ai-analysis
     name: "AI analysis endpoint"
     status: limited
@@ -198,6 +214,14 @@ features:
     evidence: "connector scaffolding; credentials required"
     pilot_use: "Not in this pilot."
     limitation: "Needs customer credentials and a deployed connector runtime."
+
+  - id: integration-connector-hub
+    name: "Integration connector hub (Vanta, IBM Key Protect, IBM QRadar)"
+    status: limited
+    surfaces: [api]
+    evidence: "internal/connectors; internal/vanta; internal/ibmconnectors; internal/api/enterprise/integrations.go; internal/api/enterprise/integrations_test.go; internal/api/enterprise/integrations_integration_test.go; web/src/pages/enterprise/Integrations.tsx"
+    pilot_use: "Set RIVICQ_INTEGRATION_ENCRYPTION_KEY, then register a connector in the console or API. Credentials are sealed at rest and never returned; sync runs record per-resource-type outcomes."
+    limitation: "Tested against local Postgres and contract httptest servers, not live provider accounts. Live Vanta/IBM runs require customer credentials and Vanta admin consent; the key protector and QRadar connectors read metadata only."
 
   - id: silicon-attestation
     name: "Infineon MCU / HSM key inspection and attestation"

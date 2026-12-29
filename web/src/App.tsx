@@ -49,6 +49,7 @@ const Quantum = lazy(() => import('./pages/enterprise/Quantum'));
 const MultiCloud = lazy(() => import('./pages/enterprise/MultiCloud'));
 const CNCF = lazy(() => import('./pages/enterprise/CNCF'));
 const TerraformIaC = lazy(() => import('./pages/enterprise/Terraform'));
+const Integrations = lazy(() => import('./pages/enterprise/Integrations'));
 
 const IBMCloud = lazy(() => import('./pages/enterprise/IBMCloud'));
 const AWSCloud = lazy(() => import('./pages/enterprise/AWSCloud'));
@@ -241,6 +242,7 @@ const App: React.FC = () => {
                   <Route path="crm" element={<RequireRole role="admin">{wrap(CRMLeads, 'CRM')}</RequireRole>} />
 
                   <Route path="enterprise/inventory" element={<RequireEnterprise>{wrap(Inventory, 'Inventory')}</RequireEnterprise>} />
+                  <Route path="enterprise/integrations" element={<RequireEnterprise>{wrap(Integrations, 'Integrations')}</RequireEnterprise>} />
                   <Route path="enterprise/compliance" element={<RequireEnterprise>{wrap(Compliance, 'Compliance')}</RequireEnterprise>} />
                   <Route path="enterprise/quantum" element={<RequireEnterprise layers>{wrap(Quantum, 'Quantum')}</RequireEnterprise>} />
                   <Route path="enterprise/multicloud" element={<RequireEnterprise>{wrap(MultiCloud, 'MultiCloud')}</RequireEnterprise>} />

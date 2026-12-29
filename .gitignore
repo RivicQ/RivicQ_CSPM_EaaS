@@ -114,3 +114,9 @@ __pycache__/
 
 # Accidental nested clone of this repository (never commit)
 /RivicQ_CSPM_EaaS/
+
+# Downloaded benchmark corpora and Python environments
+.cache/
+.venv/
+
+*.egg-info/

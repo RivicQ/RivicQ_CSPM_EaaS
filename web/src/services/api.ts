@@ -620,6 +620,24 @@ export const gcpService = {
   getHSMKeyRings: () => api.get('/enterprise/gcp/hsm/keyrings'),
 };
 
+// Enterprise integrations (connector registry, Vanta, IBM Key Protect, IBM QRadar)
+export const integrationService = {
+  catalog: () => api.get('/integrations/catalog'),
+  summary: () => api.get('/integrations/summary'),
+  connectors: () => api.get('/integrations/connectors'),
+  connector: (id: string) => api.get(`/integrations/connectors/${id}`),
+  createConnector: (data: any) => api.post('/integrations/connectors', data),
+  updateConnector: (id: string, data: any) => api.patch(`/integrations/connectors/${id}`, data),
+  deleteConnector: (id: string) => api.delete(`/integrations/connectors/${id}`),
+  testConnector: (id: string) => api.post(`/integrations/connectors/${id}/test`),
+  syncConnector: (id: string, options?: { force?: boolean }) =>
+    api.post(`/integrations/connectors/${id}/sync`, options || {}),
+  connectorRuns: (id: string, params?: { limit?: number }) =>
+    api.get(`/integrations/connectors/${id}/runs`, { params }),
+  exchangeOAuthCode: (id: string, data: { code: string; source_id?: string; redirect_uri?: string }) =>
+    api.post(`/integrations/connectors/${id}/oauth/exchange`, data),
+};
+
 export const adminService = {
   auditEvents: (params?: { days?: number }) =>
     api.get('/audit/events', { params }),
