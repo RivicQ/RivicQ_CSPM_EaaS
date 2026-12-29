@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 
@@ -63,8 +64,12 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 
 	var store authn.Store
 	if db != nil && db.DB != nil {
-		if err := ensureDefaultTenant(db.DB, logger); err != nil {
-			logger.WithError(err).Warn("default tenant not ensured; bootstrap seeding may fail")
+		if err := ensureDefaultTenant(db.DB, cfg.DefaultTenantID); err != nil {
+			if cfg.BootstrapPassword != "" || cfg.DemoMode {
+				logger.WithError(err).Fatal("cannot initialize the configured authentication tenant")
+			}
+			cfg.AllowRegistration = false
+			logger.WithError(err).Error("registration disabled because the default tenant is unavailable")
 		}
 		store = authn.NewSQLStore(db.DB)
 		logger.Info("Auth using PostgreSQL-backed store (authn lifecycle)")
@@ -102,20 +107,26 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 	return authService
 }
 
-func ensureDefaultTenant(db *sql.DB, logger *logrus.Logger) error {
-	var tenantCount int
-	if err := db.QueryRow("SELECT COUNT(*) FROM tenants").Scan(&tenantCount); err != nil {
+// Only bootstrap an empty installation. A configuration change must never
+// silently add an organization to an existing customer database.
+func ensureDefaultTenant(db *sql.DB, tenantID string) error {
+	if strings.TrimSpace(tenantID) == "" {
+		return errors.New("AUTH_DEFAULT_TENANT must identify a tenant")
+	}
+	var exists, populated bool
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1),
+		EXISTS (SELECT 1 FROM tenants)`, tenantID).Scan(&exists, &populated); err != nil {
 		return err
 	}
-	if tenantCount == 0 {
-		_, err := db.Exec(`INSERT INTO tenants (id, name, domain) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-			"tenant-1", "Default Organization", "rivicq.local")
-		if err != nil {
-			return err
-		}
-		logger.Info("Default tenant created")
+	if exists {
+		return nil
 	}
-	return nil
+	if populated {
+		return errors.New("AUTH_DEFAULT_TENANT does not match a provisioned tenant")
+	}
+	_, err := db.Exec(`INSERT INTO tenants (id, name, domain)
+		VALUES ($1, 'Default Organization', 'rivicq.local') ON CONFLICT (id) DO NOTHING`, tenantID)
+	return err
 }
 
 // SetupOAuthRoutes mounts the provider handshakes on the auth group.
