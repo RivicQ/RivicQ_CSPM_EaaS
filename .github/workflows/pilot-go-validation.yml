@@ -1,114 +1,89 @@
-name: Pilot package compatibility tests (read-only)
+name: Commit tested pilot package files (one time)
 
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
     paths: ['.github/workflows/pilot-go-validation.yml']
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  verify:
+  commit:
+    if: >-
+      github.repository == 'RivicQ/RivicQ_CSPM_EaaS' &&
+      github.actor == 'rivic-q' &&
+      github.run_attempt == '1' &&
+      github.event.before == '1f6cd74e6b2188f11f5494d995bc3b4e881a74e2'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {area: web, node: '20.x', name: web}
-    defaults:
-      run:
-        working-directory: ${{ matrix.area }}
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      GENERATE_SOURCEMAP: 'false'
-      REACT_APP_EDITION: community
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 7d1659c09dafc6a57417c747f6aca379147c232e
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Generate a candidate from the checked-in dependency definitions
+          ref: fix/pilot-static-security
+      - name: Retrieve the exact files from the successful compatibility jobs
         env:
-          npm_config_ignore_scripts: 'true'
-          npm_config_fund: 'false'
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -eo pipefail
-          npm pkg set overrides.websocket-driver=0.8.3 overrides.dompurify=3.5.2
-          npm install --package-lock-only --no-audit --save-exact axios@1.23.0 react-router-dom@6.30.6
-          npm update --package-lock-only --no-audit minimatch underscore
-          npm audit fix --package-lock-only --json > "$RUNNER_TEMP/fix.json" || test "$?" -eq 1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          package-manager-cache: false
-      - name: Reconcile npm 10 peer dependencies and audit the final graph
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7d1659c09dafc6a57417c747f6aca379147c232e
+          test -z "$(git status --porcelain)"
+          gh run download 52463095429 --name validated-fabric --dir "$RUNNER_TEMP/fabric"
+          gh run download 52463095429 --name validated-convex --dir "$RUNNER_TEMP/convex"
+          gh run download 52463516493 --name validated-revenueos --dir "$RUNNER_TEMP/revenueos"
+          gh run download 52464043479 --name validated-web --dir "$RUNNER_TEMP/web"
+      - name: Verify approved paths, hashes, registry and dependency changes
         run: |
-          npm install --package-lock-only --no-audit --no-fund --ignore-scripts
-          npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || test "$?" -eq 1
-          node - "$RUNNER_TEMP/audit.json" <<'JS'
-          const r = require(process.argv[2]);
-          const v = r.metadata.vulnerabilities;
-          const p = require('./package-lock.json').packages;
-          console.log("Result:", JSON.stringify(v));
-          for (const [name, info] of Object.entries(r.vulnerabilities)) {
-            if (info.via.some(a=>typeof a==='object' && ['critical','high'].includes(a.severity))) console.log('Remaining:',name,info.severity);
-          }
-          for (const name of ['vite','@vitejs/plugin-react','vitest','tinypool','better-auth','@convex-dev/better-auth','websocket-driver','shell-quote','proxy-addr','cross-spawn','marked','dompurify','react-router-dom','axios']) {
-            if (p['node_modules/'+name]) console.log('Selected:',name,p['node_modules/'+name].version);
-          }
-          if(v.critical!==0) throw new Error("Unresolved critical dependency advisory");
-          JS
-          git diff --stat
-          sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
-      - name: Verify clean locked installation
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Verify web compilation and regression suite
-        if: matrix.name == 'web'
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          expected = {"fabric":{"run":52463095429,"hashes":["47871a4ca728df06d3bbd9a64374bd46ab203d35447890bc6e067d19060d2280","e48a61d74096334a53f797a3e8e4e7c61d4d04e1733126641269ef372546f4e5"],"allowed":["@vitejs/plugin-react","vite","react-router-dom"]},"convex":{"run":52463095429,"hashes":["47d6b47563f85a473c20935a390ebfd95471e71b63dfc5723509bc24f9d8f378","024aaa42f7cdea2dca03b8b15d69b89d2a695ef4f42d7d34164f78d660bbe684"],"allowed":["better-auth","@convex-dev/better-auth"]},"revenueos":{"run":52463516493,"hashes":["9783c709fe5840565b8577d5bfad5c012cfe6d4edd472839ec474f0238e0b768","669498ea7ba3f7ef5f8364c4ca389b5e62cf25f45c0f0e192617a2d45343f619"],"allowed":["vitest"]},"web":{"run":52464043479,"hashes":["040245a5cf232727cb2ddca1757fe5701fdfb4ffb6f2362a5cb85f466aa9296d","9426af43b04e6aa2f551fd3022676e301c01cdd9808953d59682d7bb102021cb"],"allowed":["axios","react-router-dom"]}}
+          paths = []
+          for name, item in expected.items():
+              target = pathlib.Path('integrations/convex' if name == 'convex' else name)
+              root = pathlib.Path(os.environ['RUNNER_TEMP']) / name
+              assert name in ('convex', 'revenueos', 'fabric', 'web')
+              assert sorted(p.name for p in root.iterdir()) == ['package-lock.json', 'package.json']
+              original = json.loads((target / 'package.json').read_text())
+              for file, sha in zip(('package.json','package-lock.json'), item['hashes'], strict=True):
+                  src, dst = root / file, target / file
+                  assert src.is_file() and not src.is_symlink() and not dst.is_symlink()
+                  raw = src.read_bytes()
+                  assert hashlib.sha256(raw).hexdigest() == sha, file
+                  doc = json.loads(raw)
+                  if file == 'package.json':
+                      for key in set(original) | set(doc):
+                          if key not in ('dependencies','devDependencies','overrides'):
+                              assert original.get(key) == doc.get(key), key
+                      for section in ('dependencies', 'devDependencies'):
+                          old = original.get(section, {})
+                          new = doc.get(section, {})
+                          assert old.keys() == new.keys()
+                          changed = {k for k in old if old[k] != new[k]}
+                          assert changed <= set(item['allowed']), changed
+                      if name == 'web':
+                          assert doc.get('overrides') == {'websocket-driver':'0.8.3', 'dompurify':'3.5.2'}
+                      else:
+                          assert doc.get('overrides') == original.get('overrides')
+                  else:
+                      assert doc['lockfileVersion'] == 3
+                      for entry in doc['packages'].values():
+                          if 'resolved' in entry:
+                              assert entry['resolved'].startswith('https://registry.npmjs.org/')
+                              assert entry.get('integrity')
+                  dst.write_bytes(raw)
+                  paths.append(str(dst))
+          subprocess.run(['git','add','--',*paths], check=True)
+          changed = subprocess.check_output(['git','diff','--cached','--name-only'], text=True).splitlines()
+          assert set(changed) == set(paths)
+          PY
+      - name: Commit on the existing security branch without force
         run: |
-          npm run type-check
-          npm run lint
-          CI=true npm test -- --runInBand
-          CI=false npm run build
-          test -s build/index.html
-          test -s node_modules/marked/lib/marked.umd.js
-      - name: Exercise the WebSocket adapter without network services
-        run: |
-          node <<'JS'
-          const a = require('node:assert/strict');
-          const ws = require('websocket-driver');
-          const client = ws.client('ws://localhost/test');
-          const server = ws.server();
-          client.io.pipe(server.io).pipe(client.io);
-          let received = false;
-          server.on('connect', () => server.start());
-          server.on('message', e => server.text(e.data));
-          client.on('open', () => client.text('local-only'));
-          client.on('message', e => {a.equal(e.data,'local-only'); received=true; client.close();});
-          process.on('beforeExit',()=>a.equal(received,true));
-          client.start();
-          JS
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Check lockfile under the Pages runner runtime
-        run: npm ci --dry-run --no-audit --no-fund --ignore-scripts
-      - name: Confirm manifests are unchanged by tests
-        run: |
-          sha256sum --check "$RUNNER_TEMP/expected"
-          cat "$RUNNER_TEMP/expected"
-          git diff --check
-      - uses: actions/upload-artifact@v4
-        with:
-          name: validated-${{ matrix.name }}
-          path: |
-            ${{ matrix.area }}/package.json
-            ${{ matrix.area }}/package-lock.json
-          if-no-files-found: error
-          retention-days: 1
+          set -euo pipefail
+          git diff --cached --check
+          git diff --cached --stat
+          git config --local user.name "RivicQ"
+          git config --local user.email "248756958+rivic-q@users.noreply.github.com"
+          git commit -m "fix: update tested pilot dependencies and lock the Convex scaffold"
+          git push origin HEAD:refs/heads/fix/pilot-static-security
