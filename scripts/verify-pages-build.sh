@@ -93,6 +93,8 @@ required_files=(
   "docs/read.html"
   "docs/assets/horizon-docs.css"
   "docs/assets/theme.js"
+  "docs/assets/marked.umd.js"
+  "docs/assets/marked-LICENSE.md"
   "docs/assets/purify.min.js"
   "docs/assets/DOMPurify-LICENSE.txt"
   "docs/assets/rivicq-mark.svg"
@@ -151,6 +153,8 @@ else
 fi
 
 require_grep "RivicQ_CSPM_EaaS" "index.html" "SPA uses the GitHub Pages base path"
+require_grep 'src="assets/marked[.]umd[.]js"' "docs/read.html" "docs reader uses the bundled parser"
+require_grep 'src="assets/purify[.]min[.]js"' "docs/read.html" "docs reader uses the bundled sanitizer"
 require_grep "PILOT_READINESS.md" "docs/read.html" "docs reader allows pilot readiness"
 require_grep "PILOT_ONBOARDING.md" "docs/read.html" "docs reader allows pilot onboarding"
 require_grep "PILOT_ACCEPTANCE_CRITERIA.md" "docs/read.html" "docs reader allows pilot acceptance"
