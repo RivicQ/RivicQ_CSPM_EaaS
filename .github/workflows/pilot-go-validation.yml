@@ -501,7 +501,7 @@ jobs:
                      width: { lg: `calc(100% - ${desktopWidth}px)` },
           --- /dev/null
           +++ b/web/src/context/AuthContext.test.tsx
-          @@ -0,0 +1,110 @@
+          @@ -0,0 +1,111 @@
           +import React from 'react';
           +import { act, render, waitFor } from '@testing-library/react';
           +import api, { authService, setSessionCredentials } from '../services/api';
@@ -510,7 +510,7 @@ jobs:
           +
           +jest.mock('../config/editions', () => ({
           +  ...jest.requireActual('../config/editions'),
-          +  getEditionFromBackend: jest.fn(async () => ({ edition: 'community' })),
+          +  getEditionFromBackend: async () => ({ edition: 'community' }),
           +}));
           +
           +jest.mock('../services/supabase', () => ({
@@ -557,6 +557,7 @@ jobs:
           +async function mountSession() {
           +  render(<AuthProvider><Probe /></AuthProvider>);
           +  await waitFor(() => expect(session.loading).toBe(false));
+          +  expect(session.backendReachable).toBe(true);
           +}
           +
           +test('discard old persisted identities and verify a new login before storing it in memory', async () => {
@@ -584,7 +585,7 @@ jobs:
           +test('reject a failed identity check without persisting any session', async () => {
           +  await mountSession();
           +  failIdentity = true;
-          +  await expect(session.login('pilot@example.test', 'fixture', 'community')).rejects.toThrow();
+          +  await expect(session.login('pilot@example.test', 'fixture', 'community')).rejects.toThrow('No verified user');
           +  expect(session.isAuthenticated).toBe(false);
           +  expect(localStorage.getItem('auth_token')).toBeNull();
           +  failIdentity = false;
