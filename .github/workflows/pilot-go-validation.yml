@@ -1,4 +1,4 @@
-name: Verify merged pilot candidate (read-only)
+name: Verify integrated pilot and new interface (read-only)
 
 on:
   push:
@@ -15,12 +15,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9fb02060485ec7e6c59dbc149633be028d26a49b
+          ref: e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          fetch-depth: 90
           persist-credentials: false
+      - name: Reconcile both pinned branches in the disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          other=bcc661f6e761b9aa77abd5a863442aed8953185a
+          test "$(git rev-parse HEAD)" = e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          git fetch --no-tags --depth=90 origin "$other"
+          test "$(git merge-base HEAD "$other")" = 3765b43082b2d37698223930c80d785786364fc8
+          git -c user.name="CI check" -c user.email="ci@example.invalid" merge --no-commit --no-ff -X ours "$other"
+          git restore --source=HEAD --worktree --staged -- .github/workflows/{snyk-security,dast-scan,codeql,pages}.yml go.mod go.sum web/package-lock.json
+          sed -i '/^\s*"errors"$/a\	"flag"' internal/api/shared/standard_auth.go
+          sed -i '/^\s*"github.com\/lib\/pq"$/a\	"github.com/rivic-q/cryptobom-saas/internal/authn"' tests/integration/postgres_test.go
+          git add -- internal/api/shared/standard_auth.go tests/integration/postgres_test.go
+          git diff --cached --stat
+          test "$(git write-tree)" = 59c615a738fc39a86fb479956c55ca21d19b38e6
       - name: Verify the merged branch and the tested dependency locks
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = a0e9a10af79a3713e256689b02c2513923207737
+          test "$(git write-tree)" = 59c615a738fc39a86fb479956c55ca21d19b38e6
           test "$(git hash-object go.mod)" = 4f63f38e68202cb7cb54e0afb3a9ce77b4dbf963
           test "$(git hash-object go.sum)" = 21dd892f1731f706ca26ee8d50f23c34a7c3d500
           sha256sum -c <<'FILES'
@@ -157,7 +173,7 @@ jobs:
                   thread.start()
                   try:
                       for i, (path, checks) in enumerate([
-                          ("", ["Try the live demo"]),
+                          ("", ["Request Beta Access"]),
                           ("fabric/", ["RivicQ Graph", "synthetic estate only", "Client architecture"]),
                           ("pilot/", ["RivicQ controlled pilot", "PILOT_READINESS.md"]),
                           ("docs/read.html?doc=PILOT_READINESS.md", ["<h1>Pilot readiness</h1>", "Pilot entry checklist"]),
@@ -248,7 +264,7 @@ jobs:
           cd "$RUNNER_TEMP"
           status=0
           env -i PATH="$PATH" HOME="$HOME" CRYPTOBOM_ENV=production \
-            JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
+            AUTH_BOOTSTRAP_EMAIL=pilot-check@example.test AUTH_BOOTSTRAP_PASSWORD="Safe-$(openssl rand -hex 18)-Z4!" JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
           test "$status" -eq 1
           grep -Fq 'refusing to start without a database in production' startup.log
       - name: Review imported package advisories and fail for reachable findings
@@ -311,8 +327,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9fb02060485ec7e6c59dbc149633be028d26a49b
+          ref: e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          fetch-depth: 90
           persist-credentials: false
+      - name: Reconcile both pinned branches in the disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          other=bcc661f6e761b9aa77abd5a863442aed8953185a
+          test "$(git rev-parse HEAD)" = e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          git fetch --no-tags --depth=90 origin "$other"
+          test "$(git merge-base HEAD "$other")" = 3765b43082b2d37698223930c80d785786364fc8
+          git -c user.name="CI check" -c user.email="ci@example.invalid" merge --no-commit --no-ff -X ours "$other"
+          git restore --source=HEAD --worktree --staged -- .github/workflows/{snyk-security,dast-scan,codeql,pages}.yml go.mod go.sum web/package-lock.json
+          sed -i '/^\s*"errors"$/a\	"flag"' internal/api/shared/standard_auth.go
+          sed -i '/^\s*"github.com\/lib\/pq"$/a\	"github.com/rivic-q/cryptobom-saas/internal/authn"' tests/integration/postgres_test.go
+          git add -- internal/api/shared/standard_auth.go tests/integration/postgres_test.go
+          git diff --cached --stat
+          test "$(git write-tree)" = 59c615a738fc39a86fb479956c55ca21d19b38e6
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '20.x'
@@ -334,8 +366,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9fb02060485ec7e6c59dbc149633be028d26a49b
+          ref: e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          fetch-depth: 90
           persist-credentials: false
+      - name: Reconcile both pinned branches in the disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          other=bcc661f6e761b9aa77abd5a863442aed8953185a
+          test "$(git rev-parse HEAD)" = e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          git fetch --no-tags --depth=90 origin "$other"
+          test "$(git merge-base HEAD "$other")" = 3765b43082b2d37698223930c80d785786364fc8
+          git -c user.name="CI check" -c user.email="ci@example.invalid" merge --no-commit --no-ff -X ours "$other"
+          git restore --source=HEAD --worktree --staged -- .github/workflows/{snyk-security,dast-scan,codeql,pages}.yml go.mod go.sum web/package-lock.json
+          sed -i '/^\s*"errors"$/a\	"flag"' internal/api/shared/standard_auth.go
+          sed -i '/^\s*"github.com\/lib\/pq"$/a\	"github.com/rivic-q/cryptobom-saas/internal/authn"' tests/integration/postgres_test.go
+          git add -- internal/api/shared/standard_auth.go tests/integration/postgres_test.go
+          git diff --cached --stat
+          test "$(git write-tree)" = 59c615a738fc39a86fb479956c55ca21d19b38e6
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.x'
