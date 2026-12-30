@@ -135,14 +135,16 @@ These routes are unauthenticated marketing pages on the same nebula chrome as Ho
 
 | Path | Page |
 |---|---|
-| `/` | Home — assessment hero + public scan |
+| `/` | One-product homepage: problem → platform → walkthrough → modules → showcase → cloud/enterprise → diagrams → open source → journey → pricing → beta → console → CTA |
 | `/product` | Product |
 | `/product/cspm` | CSPM (does not replace console `/cspm`) |
 | `/cbom` | CBOM |
 | `/pqc` | Post-quantum |
 | `/enterprise` | Enterprise |
 | `/security` | Security (does not replace console `/security/api`) |
-| `/pricing` | List prices — checkout is not live |
+| `/pricing` | List prices (EUR) + Stripe-hosted payment link; server billing is still the `not_configured` stub |
+| `/beta` | Beta access request — validates locally and prepares a `sales@rivicq.com` email unless `REACT_APP_EAAS_API_URL` is configured |
+| `/maps` | System maps and architecture diagrams (Archify) |
 | `/request-demo` | Lead form or `mailto:sales@rivicq.com` on Pages |
 | `/ibm` | IBM Partner Plus readiness (no IBM APIs) |
 | `/contact` | Five public desks |
