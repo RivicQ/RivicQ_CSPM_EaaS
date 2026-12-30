@@ -48,7 +48,7 @@ const AcceptInvite: React.FC = () => {
     <AuthChrome>
       <Card sx={{ ...nebulaCardSx, mt: 1 }} elevation={0}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>
+          <Typography component="h1" variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>
             Accept your invitation
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>

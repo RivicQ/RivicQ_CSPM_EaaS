@@ -257,7 +257,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
         <Typography sx={{ fontSize: 12, letterSpacing: '0.16em', textTransform: 'uppercase', color: NEBULA.faint }}>
           {mode === 'register' ? 'Create workspace' : 'Cryptographic security'}
         </Typography>
-        <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}>
+        <Typography component="h1" variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 500, letterSpacing: '-0.04em', mb: 2, mt: 0.5 }}>
           {mode === 'register' ? 'Stand up a workspace.' : 'Sign in to your workspace.'}
         </Typography>
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>

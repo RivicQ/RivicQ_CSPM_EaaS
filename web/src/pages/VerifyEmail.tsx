@@ -17,7 +17,7 @@ const VerifyEmail: React.FC = () => {
         <CardContent sx={{ p: 4 }}>
           <Stack spacing={2}>
             <MarkEmailRead color="primary" sx={{ fontSize: 40 }} />
-            <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>Check your inbox</Typography>
+            <Typography component="h1" variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>Check your inbox</Typography>
             <Typography color="text.secondary">
               {email ? <>A confirmation link may have been sent to <strong>{email}</strong>.</> : 'Confirm the address you used to register.'}
             </Typography>

@@ -42,7 +42,7 @@ const ForgotPassword: React.FC = () => {
     <AuthChrome>
       <Card sx={cardSx} elevation={0}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>
+          <Typography component="h1" variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>
             Reset your password
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>

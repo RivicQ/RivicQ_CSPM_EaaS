@@ -71,7 +71,7 @@ const ArchifySystemMaps: React.FC<ArchifySystemMapsProps> = ({ compact = false }
             textDecoration: 'none',
             color: 'inherit',
             border: '1px solid',
-            borderColor: 'rgba(255,255,255,0.14)',
+            borderColor: NEBULA.line,
             borderRadius: '16px',
             overflow: 'hidden',
             bgcolor: NEBULA.panel,
@@ -137,7 +137,7 @@ const ArchifySystemMaps: React.FC<ArchifySystemMapsProps> = ({ compact = false }
             {d.question}
           </Typography>
           <Typography sx={{ px: 2, color: NEBULA.faint, fontSize: '0.75rem' }}>{d.title}</Typography>
-          <Typography sx={{ px: 2, pb: 2, color: 'rgba(209,213,219,0.88)', fontSize: '0.75rem', lineHeight: 1.5 }}>
+          <Typography sx={{ px: 2, pb: 2, color: NEBULA.muted, fontSize: '0.75rem', lineHeight: 1.5 }}>
             {d.description}
           </Typography>
         </Box>
