@@ -76,8 +76,8 @@ jobs:
             const env = loadEnv(mode, process.cwd(), ['REACT_APP_', 'PUBLIC_URL']);
             const base = env.PUBLIC_URL ?? (command === 'build' ? new URL(homepage).pathname : '/');
             const publicPath = base.replace(/\\/+$/, '');
-            const client = { PUBLIC_URL: publicPath };
-            for (const key of ['API_URL', 'EDITION', 'STRIPE_PAYMENT_LINK_URL', 'SUPABASE_PUBLISHABLE_KEY',
+            const client = { PUBLIC_URL: publicPath, NODE_ENV: mode };
+            for (const key of ['API_URL', 'EAAS_API_URL', 'EDITION', 'STRIPE_PAYMENT_LINK_URL', 'SUPABASE_PUBLISHABLE_KEY',
               'SUPABASE_URL', 'ZOHO_BOOKINGS_URL']) {
               const name = 'REACT_APP_' + key;
               if (env[name] !== undefined) client[name] = env[name];
@@ -100,9 +100,19 @@ jobs:
           """)
           docker=Path('web/Dockerfile')
           docker.write_text(docker.read_text().replace('node:18-alpine','node:24-alpine').replace('RUN npm ci && npm run build','RUN npm ci && PUBLIC_URL=/ npm run build'))
+
+          with Path('web/src/setupTests.js').open('a') as out:
+           out.write('''
+          // jsdom does not provide fetch. Require an explicit mock for network requests.
+          if (!globalThis.fetch) {
+            globalThis.fetch = async () => { throw new Error('Unexpected network request in test'); };
+          }
+          ''')
           PY
           cd web
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+          npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=high || test "$?" -eq 1
+          git grep -hoE 'process[.]env[.]REACT_APP_[A-Z_]+' -- src | sort -u
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --omit=dev --audit-level=high
           npm audit --audit-level=high
@@ -115,10 +125,14 @@ jobs:
       - name: Run console tests
         if: success() || failure()
         working-directory: web
-        run: CI=true npm test -- --runInBand
+        run: |
+          CI=true npm test -- --runInBand --coverageReporters=text-summary > "$RUNNER_TEMP/test-output" 2>&1 || { grep -E 'FAIL |● |[Ee]rror:|Tests:|Test Suites:|expected|Expected|Received' "$RUNNER_TEMP/test-output" | tail -30; exit 1; }
+          grep -E 'Tests:|Test Suites:|coverage|Statements' "$RUNNER_TEMP/test-output" 
       - name: Assemble the site and test the browser
         if: success() || failure()
-        run: bash scripts/build-pages.sh
+        run: |
+          bash scripts/build-pages.sh > "$RUNNER_TEMP/composite-build" 2>&1 || { tail -40 "$RUNNER_TEMP/composite-build"; exit 1; }
+          tail -6 "$RUNNER_TEMP/composite-build" 
       - name: Exercise demo navigation with the published path prefix
         run: |
           python3 - <<'PY'
@@ -155,7 +169,7 @@ jobs:
           PY
       - name: Save the tested files for review
         run: |
-          git add -- web/package.json web/package-lock.json web/index.html web/public/index.html web/vite.config.mjs web/test/asset.cjs web/src/react-app-env.d.ts web/src/setupProxy.js web/Dockerfile
+          git add -- web/package.json web/package-lock.json web/index.html web/public/index.html web/vite.config.mjs web/test/asset.cjs web/src/react-app-env.d.ts web/src/setupProxy.js web/Dockerfile web/src/setupTests.js
           git diff --cached --stat 59c615a738fc39a86fb479956c55ca21d19b38e6 -- web
           git write-tree
           sha256sum web/package-lock.json
