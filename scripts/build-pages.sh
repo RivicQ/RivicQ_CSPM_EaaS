@@ -41,6 +41,13 @@ npx --yes redoc-cli@0.13.21 bundle docs/openapi.yaml -o web/build/api/index.html
 echo "==> SPA fallback (404.html)"
 cp web/build/index.html web/build/404.html
 
+echo "==> Direct SPA route entries (HTTP 200 on GitHub Pages deep links)"
+for route in pricing beta request-demo contact maps dashboard login register demo enterprise \
+  product product/cspm cbom pqc security ibm; do
+  mkdir -p "web/build/${route}"
+  cp web/build/index.html "web/build/${route}/index.html"
+done
+
 echo "==> Building RivicQ Graph (fabric/)"
 ( cd fabric && npm ci --no-audit --no-fund --prefer-offline && npm run build )
 
