@@ -70,6 +70,7 @@ const MigrationHub = lazy(() => import('./pages/MigrationHub'));
 const ContactHub = lazy(() => import('./pages/ContactHub'));
 const RequestDemo = lazy(() => import('./pages/RequestDemo'));
 const Pricing = lazy(() => import('./pages/Pricing'));
+const BetaAccess = lazy(() => import('./pages/BetaAccess'));
 const IBMPartner = lazy(() => import('./pages/IBMPartner'));
 const CRMLeads = lazy(() => import('./pages/CRMLeads'));
 const Product = lazy(() => import('./pages/Product'));
@@ -201,6 +202,7 @@ const App: React.FC = () => {
                 <Route path="/contact" element={wrap(ContactHub, 'ContactHub')} />
                 <Route path="/request-demo" element={wrap(RequestDemo, 'RequestDemo')} />
                 <Route path="/pricing" element={wrap(Pricing, 'Pricing')} />
+                <Route path="/beta" element={wrap(BetaAccess, 'BetaAccess')} />
                 <Route path="/ibm" element={wrap(IBMPartner, 'IBMPartner')} />
                 <Route path="/product" element={wrap(Product, 'Product')} />
                 <Route path="/product/cspm" element={wrap(CspmPublic, 'CspmPublic')} />

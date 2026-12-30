@@ -97,13 +97,53 @@ describe('Home static Pages scan fallback', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: /Know what cryptography protects your business/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /One path from finding to evidence/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Public pages explain it/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Shared engine\. Different control plane\./i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Read the system, not a sales graphic\./i })).toBeInTheDocument();
-    expect(screen.getByText(/Control mappings \(not certifications\)/i)).toBeInTheDocument();
+
+    const expectedHeadings = [
+      /You cannot migrate what you cannot see/i,
+      /One engine: discover, identify, assess, and return evidence/i,
+      /six stages from target to audit evidence/i,
+      /Grouped by the job they do/i,
+      /Follow a scan from target to evidence/i,
+      /GitHub Pages is the front door/i,
+      /How RivicQ CSPM fits into an existing security estate/i,
+      /Twelve interactive maps of the system/i,
+      /Apache-2\.0 engine/i,
+      /From first clone to enterprise adoption/i,
+      /Community is free/i,
+      /Evaluate the platform with RivicQ guidance/i,
+      /Real sessions need the deployed engine/i,
+      /Start with open source\. Evaluate the platform\./i,
+    ];
+    expectedHeadings.forEach((name) => {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    });
+
+    const orderedHeadings = [
+      /You cannot migrate what you cannot see/i,
+      /One engine: discover, identify, assess, and return evidence/i,
+      /six stages from target to audit evidence/i,
+      /Grouped by the job they do/i,
+      /Follow a scan from target to evidence/i,
+      /GitHub Pages is the front door/i,
+      /How RivicQ CSPM fits into an existing security estate/i,
+      /Twelve interactive maps of the system/i,
+      /Apache-2\.0 engine/i,
+      /From first clone to enterprise adoption/i,
+      /Community is free/i,
+      /Evaluate the platform with RivicQ guidance/i,
+      /Real sessions need the deployed engine/i,
+      /Start with open source\. Evaluate the platform\./i,
+    ];
+    const levelTwoHeadings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent || '');
+    let cursor = 0;
+    orderedHeadings.forEach((pattern) => {
+      const nextIndex = levelTwoHeadings.findIndex((text, index) => index >= cursor && pattern.test(text));
+      expect(nextIndex).toBeGreaterThanOrEqual(cursor);
+      cursor = nextIndex + 1;
+    });
+
+    expect(screen.getAllByText(/Control mappings are not certifications|Control mappings \(not certifications\)/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Current status: PARTIALLY IMPLEMENTED — controlled pilot ready/i)).toBeInTheDocument();
-    expect(screen.getByText(/named security leaders/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Switch to dark mode/i })).toBeInTheDocument();
     expect(screen.queryByText(/Security score/i)).toBeNull();
   });
