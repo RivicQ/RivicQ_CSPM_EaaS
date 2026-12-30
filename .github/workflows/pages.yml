@@ -2,6 +2,21 @@ name: Deploy GitHub Pages
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feat/cspm-1-0-integrations
+    paths:
+      - 'web/**'
+      - 'fabric/**'
+      - 'docs/**'
+      - 'media/**'
+      - 'marketing/**'
+      - 'archify/**'
+      - 'cloudflare/**'
+      - 'scripts/build-pages.sh'
+      - 'scripts/verify-pages-build.sh'
+      - '.github/workflows/pages.yml'
 
 permissions:
   contents: write
@@ -14,6 +29,7 @@ jobs:
   build-and-deploy:
     name: Build & deploy to gh-pages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,7 +37,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
           cache: 'npm'
           cache-dependency-path: |
             web/package-lock.json
