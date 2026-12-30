@@ -1,15 +1,10 @@
 import { useMemo } from 'react';
-import axios from 'axios';
-import { getAPIBaseURL } from '../config/editions';
+import instance from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 export function useApi() {
+  const { backendReachable } = useAuth();
   const api = useMemo(() => {
-    const instance = axios.create({ baseURL: getAPIBaseURL() });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token');
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
     return {
       get: async (url: string, params?: any) => {
         try {
@@ -46,5 +41,5 @@ export function useApi() {
     };
   }, []);
 
-  return { api, isConnected: true, apiVersion: 'v1.3.0', config: {} };
+  return { api, isConnected: backendReachable, apiVersion: 'v1.3.0', config: {} };
 }

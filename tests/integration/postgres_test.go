@@ -5,10 +5,11 @@ package integration
 import (
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
 	"github.com/sirupsen/logrus"
 )
@@ -16,32 +17,40 @@ import (
 // These tests run against a real PostgreSQL instance and are excluded from the
 // default build.
 //
-// Point RIVICQ_TEST_DATABASE_URL at a scratch database, for example:
+// Only use a disposable database with an explicit test URL. The setup deletes
+// public tables. Never fall back to the application's DATABASE_URL.
 //
 //	createdb rivicq_audit
-//	RIVICQ_TEST_DATABASE_URL='postgres://user@localhost/rivicq_audit' \
-//	  go test -tags integration ./tests/integration/
-//
-// The database is expected to be disposable: every test truncates the tables it
-// touches and does not drop the database itself.
+//	RIVICQ_TEST_DATABASE_URL='postgres://user@localhost/rivicq_audit' go test -tags integration ./tests/integration/
 func testDSN(t *testing.T) string {
 	t.Helper()
-	// Accept either name. CI supplies DATABASE_URL; running the suite locally
-	// with RIVICQ_TEST_DATABASE_URL keeps a production DSN out of the command
-	// line by accident. Reading only one of them made the whole suite skip
-	// silently in CI, which is worse than a failure.
-	dsn := os.Getenv("RIVICQ_TEST_DATABASE_URL")
+	dsn := strings.TrimSpace(os.Getenv("RIVICQ_TEST_DATABASE_URL"))
 	if dsn == "" {
-		dsn = os.Getenv("DATABASE_URL")
-	}
-	if dsn == "" {
-		t.Skip("set RIVICQ_TEST_DATABASE_URL to run PostgreSQL integration tests")
+		t.Skip("set RIVICQ_TEST_DATABASE_URL to a disposable test database")
 	}
 	return dsn
 }
 
-// resetSchema gives each test a clean database. Without this, one test's legacy
-// fixture leaks into the next and produces failures that look like product bugs.
+func scratchDatabase(name string) bool {
+	for _, suffix := range []string{"_test", "_integration", "_audit"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestScratchDatabaseGuard(t *testing.T) {
+	for name, allowed := range map[string]bool{
+		"riv_test": true, "cryptobom_integration": true, "rivicq_audit": true,
+		"postgres": false, "production": false, "test_production": false, "": false,
+	} {
+		if scratchDatabase(name) != allowed {
+			t.Errorf("unexpected database safety decision for %q", name)
+		}
+	}
+}
+
 func resetSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
 	dropAll(t, db)
@@ -507,6 +516,13 @@ func isNotFound(err error) bool {
 
 func dropAll(t *testing.T, db *sql.DB) {
 	t.Helper()
+	var name string
+	if err := db.QueryRow("SELECT current_database()").Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if !scratchDatabase(name) {
+		t.Fatal("refusing schema reset outside a disposable _test, _integration or _audit database")
+	}
 	rows, err := db.Query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`)
 	if err != nil {
 		t.Fatalf("list tables: %v", err)
@@ -521,11 +537,11 @@ func dropAll(t *testing.T, db *sql.DB) {
 	}
 	_ = rows.Close()
 	for _, n := range names {
-		if _, err := db.Exec(`DROP TABLE IF EXISTS ` + n + ` CASCADE`); err != nil {
+		if _, err := db.Exec(`DROP TABLE IF EXISTS public.` + pq.QuoteIdentifier(n) + ` CASCADE`); err != nil {
 			t.Fatalf("drop %s: %v", n, err)
 		}
 	}
-	if _, err := db.Exec(`DROP TABLE IF EXISTS schema_migrations CASCADE`); err != nil {
+	if _, err := db.Exec(`DROP TABLE IF EXISTS public.schema_migrations CASCADE`); err != nil {
 		t.Fatalf("drop schema_migrations: %v", err)
 	}
 }

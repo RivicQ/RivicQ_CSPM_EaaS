@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { applyBps, fromMinorUnits, toMinorUnits } from "./money";
 
 type BasePrice = {
@@ -115,21 +116,31 @@ export function assertAgreedPriceUnchanged(agreedMinor: number, currentMinor: nu
   }
 }
 
+// The quotation and line-item columns use PostgreSQL signed integers.
+// Validate here as well as at the HTTP boundary so every caller gets the same checks.
+const quantitySchema = z.int32().positive();
+const minorUnitsSchema = z.int32().nonnegative();
+const basisPointsSchema = z.int().min(0).max(10_000);
+
 export function calculateQuotationTotals(input: {
   items: { quantity: number; unitAmount: number }[];
   discountBps?: number;
   taxRateBps?: number;
   currency: string;
 }) {
-  const subtotal = input.items.reduce((sum, item) => sum + item.quantity * item.unitAmount, 0);
-  const discountAmount = applyBps(subtotal, input.discountBps ?? 0);
+  const subtotal = input.items.reduce((sum, item) => {
+    const quantity = quantitySchema.parse(item.quantity);
+    const unitAmount = minorUnitsSchema.parse(item.unitAmount);
+    return minorUnitsSchema.parse(sum + quantity * unitAmount);
+  }, 0);
+  const discountAmount = applyBps(subtotal, basisPointsSchema.parse(input.discountBps ?? 0));
   const taxable = subtotal - discountAmount;
-  const taxAmount = applyBps(taxable, input.taxRateBps ?? 0);
+  const taxAmount = applyBps(taxable, basisPointsSchema.parse(input.taxRateBps ?? 0));
   return {
     subtotal,
     discountAmount,
     taxAmount,
-    total: taxable + taxAmount,
+    total: minorUnitsSchema.parse(taxable + taxAmount),
     currency: input.currency.toUpperCase(),
   };
 }

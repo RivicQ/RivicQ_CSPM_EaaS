@@ -585,6 +585,22 @@ const Layout: React.FC = () => {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', isolation: 'isolate' }}>
+      <Box
+        component="a"
+        href="#console-main"
+        onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          document.getElementById('console-main')?.focus();
+        }}
+        sx={{
+          position: 'fixed', top: 8, left: 8, zIndex: (t) => t.zIndex.modal + 1,
+          transform: 'translateY(-160%)', p: 1.5, bgcolor: 'background.paper',
+          color: 'text.primary', borderRadius: 1,
+          '&:focus': { transform: 'translateY(0)', outline: '3px solid currentColor' },
+        }}
+      >
+        Skip to main content
+      </Box>
       <AppBar
         position="fixed"
         elevation={0}
@@ -895,6 +911,8 @@ const Layout: React.FC = () => {
 
       <Box
         component="main"
+        id="console-main"
+        tabIndex={-1}
         sx={{
           flexGrow: 1,
           width: { lg: `calc(100% - ${desktopWidth}px)` },

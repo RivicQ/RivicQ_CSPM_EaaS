@@ -1,0 +1,70 @@
+name: PostgreSQL pilot verification
+
+on:
+  push:
+    branches: [fix/pilot-static-security]
+    paths: ['internal/**', 'tests/integration/**', '.github/workflows/pilot-postgres.yml', 'go.mod', 'go.sum']
+  pull_request:
+    branches: [main]
+    paths: ['internal/**', 'tests/integration/**', '.github/workflows/pilot-postgres.yml', 'go.mod', 'go.sum']
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Validate authentication, migration and tenant behavior in a disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DATABASE_URL RIVICQ_TEST_DATABASE_URL
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          db=$(docker run -d --rm -e POSTGRES_PASSWORD -e POSTGRES_DB=rivicq_integration \
+            -p 127.0.0.1::5432 postgres:15-alpine)
+          trap 'docker rm -f "$db" >/dev/null 2>&1 || true' EXIT
+          port=$(docker port "$db" 5432/tcp | cut -d: -f2)
+          [[ "$port" =~ ^[0-9]+$ ]]
+          for _ in {1..60}; do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration
+          export RIVICQ_TEST_DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/rivicq_integration?sslmode=disable"
+          unset POSTGRES_PASSWORD
+          go test -count=1 -mod=readonly ./internal/auth ./internal/authn
+          go test -count=1 -mod=readonly -tags=integration -v -skip '^Test(ServersHealthy|PilotPostgresAccountLifecycle)$' ./tests/integration | tee "$RUNNER_TEMP/migrations.log"
+          for name in TestScratchDatabaseGuard TestMigrationsApplyToEmptyDatabase TestMigrationsAreIdempotent TestMigrationRollbackOnFailure TestLegacySchemaUpgradeBackfillsTenantOwnership TestTenantIsolationOnQueries TestForeignKeyRejectsUnknownTenant; do
+            grep -Fq -- "--- PASS: $name (" "$RUNNER_TEMP/migrations.log"
+          done
+          go test -count=1 -mod=readonly -tags=integration -v -run '^TestPilotPostgresAccountLifecycle$' ./tests/integration | tee "$RUNNER_TEMP/accounts.log"
+          grep -Fq -- '--- PASS: TestPilotPostgresAccountLifecycle (' "$RUNNER_TEMP/accounts.log"
+
+          # No dump or row content is retained on the runner or published as an artifact.
+          docker exec "$db" createdb -U postgres rivicq_restore_test
+          docker exec "$db" pg_dump -U postgres -Fc -d rivicq_integration | \
+            docker exec -i "$db" pg_restore -U postgres --exit-on-error --no-owner --no-acl -d rivicq_restore_test
+          query() {
+            docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -At -d "$1" -c "$2"
+          }
+          for table in schema_migrations tenants users auth_sessions auth_tokens; do
+            rows=$(query rivicq_integration "SELECT count(*) FROM public.$table")
+            test "$rows" -gt 0
+            sql="SELECT row_to_json(t) FROM public.$table t ORDER BY row_to_json(t)::text"
+            before=$(query rivicq_integration "$sql" | sha256sum)
+            after=$(query rivicq_restore_test "$sql" | sha256sum)
+            test "$before" = "$after"
+            echo "Verified restore of $table ($rows rows)"
+          done
+          test "$(query rivicq_restore_test "SELECT count(*) FROM users WHERE tenant_id='pilot-fixture' AND mfa_enabled AND role='viewer'")" = 1
+          echo "Disposable PostgreSQL restore and identity checks passed."
