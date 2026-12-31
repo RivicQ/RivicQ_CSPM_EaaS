@@ -31,3 +31,8 @@ spec:
       port: 80
       targetPort: 9090
   type: LoadBalancer
+  # Private networks only. Add the client ranges that need access; never 0.0.0.0/0.
+  loadBalancerSourceRanges:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -151,6 +152,9 @@ func (c *HPCSClient) getIAMToken() (string, error) {
 	}
 	return tokenResp.AccessToken, nil
 }
+
+// keyIDRe keeps a key ID to one path segment of the HPCS API.
+var keyIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // doAPI performs an authenticated HPCS REST API request.
 func (c *HPCSClient) doAPI(method, path string, out interface{}) error {
@@ -290,6 +294,9 @@ func (c *HPCSClient) AttestKey(keyID string) (*AttestationReport, error) {
 	}
 	if c == nil || !c.Configured {
 		return nil, fmt.Errorf("hpcs not configured")
+	}
+	if !keyIDRe.MatchString(keyID) {
+		return nil, fmt.Errorf("invalid key ID")
 	}
 	return c.fetchRealAttestation(keyID)
 }

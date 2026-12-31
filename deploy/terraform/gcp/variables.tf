@@ -33,6 +33,12 @@ variable "authorized_networks" {
   default = []
 }
 
+variable "gke_private_endpoint" {
+  description = "Keep the GKE control plane reachable only from inside the VPC. Set to false only when authorized_networks lists the public ranges that need it."
+  type        = bool
+  default     = true
+}
+
 variable "enterprise_machine_type" { default = "n2-standard-4" }
 variable "enterprise_node_count" { default = 2 }
 variable "enterprise_min_nodes" { default = 2 }

@@ -1,3 +1,4 @@
 aws_region = "eu-central-1"
 environment = "production"
 project     = "cryptobom"
+access_log_bucket = "CHANGE_ME" # existing bucket for S3 access logs

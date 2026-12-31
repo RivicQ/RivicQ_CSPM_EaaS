@@ -14,18 +14,21 @@ import { NEBULA } from '../theme/nebulaSurfaces';
 
 const BomIntelligence: React.FC = () => {
   const navigate = useNavigate();
-  const { edition, isDemo } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
   const paid = isEnterpriseEdition(edition);
   const layers = layersForEdition(paid);
+  const canQueryLiveApi = backendReachable && !isDemo;
   const { data } = useQuery({
     queryKey: ['bom-unified'],
     queryFn: () => bomService.getUnified().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: canQueryLiveApi,
   });
   const { data: framework } = useQuery({
     queryKey: ['bom-framework'],
     queryFn: () => bomService.getFramework().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: canQueryLiveApi,
   });
 
   const counts: Record<string, number> = {

@@ -10,6 +10,8 @@ https://rivicq.github.io/RivicQ_CSPM_EaaS/ is a **static** React build.
 
 - There is no production API on Pages.
 - Public GitHub scans require a running API (`make dev-backend`) or the CLI.
+- Direct static entries exist for the 73 routes in `scripts/spa-routes.txt` (public/auth, console/enterprise, and all known security-module pages). Arbitrary `/assets/:id`, unknown module ids, and unknown paths still use `404.html` and return HTTP 404 while rendering the SPA fallback.
+- In a static demo session, live console API queries are gated off and workspace/demo data is labelled synthetic. Only the in-browser CBOM scan adapter answers scan requests; no live `/api/v1/*` calls should be made from the static demo.
 - Demo Access on Pages is an isolated client session (`rivicq-demo-session`), not a JWT, and cannot see customer data.
 - `GET /api/v1/auth/demo` is issued only when `DEMO_MODE` is enabled on a backend.
 - `/fabric` is a separate labeled RivicQ Graph demo (wordmark GRAPH; formerly NEXUS / FABRIC). It uses synthetic Northbridge Exchange data, never renders secret values, and does not collect payment or attach live cloud/IdP/vault credentials.

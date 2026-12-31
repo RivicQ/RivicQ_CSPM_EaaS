@@ -429,7 +429,7 @@ const Home: React.FC = () => {
               >
                 Open full animation
               </Button>
-              <Button component="a" href="#maps" onClick={(e) => { e.preventDefault(); scrollToId('architecture'); }} size="small" variant="text" sx={{ color: NEBULA.muted, textTransform: 'none' }}>
+              <Button component="a" href="#architecture" onClick={(e) => { e.preventDefault(); scrollToId('architecture'); }} size="small" variant="text" sx={{ color: NEBULA.muted, textTransform: 'none' }}>
                 See architecture maps
               </Button>
             </>

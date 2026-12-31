@@ -28,6 +28,11 @@ variable "project" {
   default     = "cryptobom"
 }
 
+variable "access_log_bucket" {
+  description = "Existing S3 bucket that receives access logs for the artifacts bucket. Keep it separate and allow logging.s3.amazonaws.com to write to it."
+  type        = string
+}
+
 # VPC for CloudHSM
 resource "aws_vpc" "cryptobom" {
   cidr_block           = "10.1.0.0/16"
@@ -92,6 +97,43 @@ resource "aws_kms_key" "cryptobom_master" {
   }
 }
 
+# CloudTrail and CloudWatch Logs can only use the key when its policy names them.
+resource "aws_kms_key_policy" "cryptobom_master" {
+  key_id = aws_kms_key.cryptobom_master.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AccountAdministration"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AuditTrail"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+      {
+        Sid       = "AuditLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logs.${var.aws_region}.amazonaws.com" }
+        Action    = ["kms:Encrypt*", "kms:Decrypt*", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:Describe*"]
+        Resource  = "*"
+        Condition = {
+          ArnEquals = {
+            "kms:EncryptionContext:aws:logs:arn" = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/${var.project}/${var.environment}/cloudtrail"
+          }
+        }
+      }
+    ]
+  })
+}
+
 resource "aws_kms_alias" "cryptobom_master" {
   name          = "alias/${var.project}-master-${var.environment}"
   target_key_id = aws_kms_key.cryptobom_master.key_id
@@ -109,22 +151,23 @@ resource "aws_db_subnet_group" "cryptobom" {
 }
 
 resource "aws_db_instance" "cryptobom" {
-  identifier                  = "${var.project}-db-${var.environment}"
-  engine                      = "postgres"
-  engine_version              = "15.4"
-  instance_class              = "db.t3.medium"
-  allocated_storage           = 20
-  max_allocated_storage       = 100
-  db_name                     = "cryptobom"
-  username                    = "cryptobom_admin"
-  manage_master_user_password = true
-  db_subnet_group_name        = aws_db_subnet_group.cryptobom.name
-  storage_encrypted           = true
-  kms_key_id                  = aws_kms_key.cryptobom_master.arn
-  backup_retention_period     = 7
-  deletion_protection         = var.environment == "production"
-  skip_final_snapshot         = false
-  final_snapshot_identifier   = "${var.project}-db-final-${var.environment}"
+  identifier                          = "${var.project}-db-${var.environment}"
+  engine                              = "postgres"
+  engine_version                      = "15.4"
+  instance_class                      = "db.t3.medium"
+  allocated_storage                   = 20
+  max_allocated_storage               = 100
+  db_name                             = "cryptobom"
+  username                            = "cryptobom_admin"
+  manage_master_user_password         = true
+  db_subnet_group_name                = aws_db_subnet_group.cryptobom.name
+  storage_encrypted                   = true
+  iam_database_authentication_enabled = true
+  kms_key_id                          = aws_kms_key.cryptobom_master.arn
+  backup_retention_period             = 7
+  deletion_protection                 = var.environment == "production"
+  skip_final_snapshot                 = false
+  final_snapshot_identifier           = "${var.project}-db-final-${var.environment}"
 
   tags = {
     Name        = "${var.project}-db-${var.environment}"
@@ -166,15 +209,92 @@ resource "aws_s3_bucket_versioning" "cryptobom_artifacts" {
   }
 }
 
+resource "aws_s3_bucket_logging" "cryptobom_artifacts" {
+  bucket        = aws_s3_bucket.cryptobom_artifacts.id
+  target_bucket = var.access_log_bucket
+  target_prefix = "${var.project}-artifacts-${var.environment}/"
+}
+
+resource "aws_s3_bucket_policy" "cloudtrail_delivery" {
+  bucket = aws_s3_bucket.cryptobom_artifacts.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "CloudTrailAclCheck"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = aws_s3_bucket.cryptobom_artifacts.arn
+        Condition = { StringEquals = { "aws:SourceArn" = local.audit_trail_arn } }
+      },
+      {
+        Sid       = "CloudTrailWrite"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.cryptobom_artifacts.arn}/cloudtrail/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = local.audit_trail_arn
+            "s3:x-amz-acl"  = "bucket-owner-full-control"
+          }
+        }
+      }
+    ]
+  })
+}
+
+locals {
+  audit_trail_arn = "arn:aws:cloudtrail:${var.aws_region}:${data.aws_caller_identity.current.account_id}:trail/${var.project}-audit-${var.environment}"
+}
+
 # CloudTrail for audit logging
+resource "aws_cloudwatch_log_group" "cryptobom_audit" {
+  name              = "/${var.project}/${var.environment}/cloudtrail"
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.cryptobom_master.arn
+
+  depends_on = [aws_kms_key_policy.cryptobom_master]
+}
+
+resource "aws_iam_role" "cloudtrail_logs" {
+  name = "${var.project}-cloudtrail-logs-${var.environment}"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "cloudtrail.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "cloudtrail_logs" {
+  name = "write-audit-logs"
+  role = aws_iam_role.cloudtrail_logs.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.cryptobom_audit.arn}:*"
+    }]
+  })
+}
+
 resource "aws_cloudtrail" "cryptobom_audit" {
   name                          = "${var.project}-audit-${var.environment}"
   s3_bucket_name                = aws_s3_bucket.cryptobom_artifacts.id
   s3_key_prefix                 = "cloudtrail"
   include_global_service_events = true
-  is_multi_region_trail         = false
+  is_multi_region_trail         = true
   enable_log_file_validation    = true
   kms_key_id                    = aws_kms_key.cryptobom_master.arn
+  cloud_watch_logs_group_arn    = "${aws_cloudwatch_log_group.cryptobom_audit.arn}:*"
+  cloud_watch_logs_role_arn     = aws_iam_role.cloudtrail_logs.arn
+
+  depends_on = [aws_s3_bucket_policy.cloudtrail_delivery, aws_kms_key_policy.cryptobom_master]
 
   event_selector {
     read_write_type           = "All"

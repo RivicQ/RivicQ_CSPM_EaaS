@@ -30,7 +30,8 @@ const Analytics: React.FC = () => {
   const [tab, setTab] = useState(0);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const { isDemo } = useAuth();
+  const { isDemo, backendReachable } = useAuth();
+  const canQueryLiveApi = backendReachable && !isDemo;
 
   const downloadReport = (report: any, index: number) => {
     const header = ['name', 'type', 'format', 'pages', 'generated_at'];
@@ -59,24 +60,28 @@ const Analytics: React.FC = () => {
     queryKey: ['analytics-inventory'],
     queryFn: () => inventoryService.getInventorySummary().then((r) => r.data).catch(() => null),
     refetchInterval: 30_000,
+    enabled: canQueryLiveApi,
   });
 
   const { data: assetsRaw } = useQuery({
     queryKey: ['analytics-assets'],
     queryFn: () => inventoryService.getAssets().then((r) => r.data).catch(() => null),
     refetchInterval: 30_000,
+    enabled: canQueryLiveApi,
   });
 
   const { data: insightsData } = useQuery({
     queryKey: ['analytics-insights'],
     queryFn: () => analyticsService.getInsights().then((r) => r.data).catch(() => null),
     refetchInterval: 60_000,
+    enabled: canQueryLiveApi,
   });
 
   const { data: reportsData } = useQuery({
     queryKey: ['analytics-reports'],
     queryFn: () => analyticsService.getReports().then((r) => r.data).catch(() => null),
     refetchInterval: 60_000,
+    enabled: canQueryLiveApi,
   });
 
   const summary = useMemo(() => normalizeSummary(inventory), [inventory]);

@@ -116,6 +116,17 @@ func GitHubScanHandler(logger *logrus.Logger) gin.HandlerFunc {
 			req.ScanType = "crypto"
 		}
 
+		repos := make([]string, 0, len(req.Repos))
+		for _, repo := range req.Repos {
+			owner, name, ok := splitRepo(repo)
+			slug := owner + "/" + name
+			if !ok || !repoSlugRe.MatchString(slug) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid repository (expected owner/name)"})
+				return
+			}
+			repos = append(repos, slug)
+		}
+
 		jobID := uuid.New().String()
 		storeGHScanJob(&ghScanJob{
 			ID:       jobID,
@@ -126,12 +137,12 @@ func GitHubScanHandler(logger *logrus.Logger) gin.HandlerFunc {
 			Demo:     token == "" && demoModeEnabled(),
 		})
 
-		go runGitHubScanJob(jobID, token, req.Repos, req.ScanType, req.DeepScan, logger)
+		go runGitHubScanJob(jobID, token, repos, req.ScanType, req.DeepScan, logger)
 
 		c.JSON(http.StatusAccepted, gin.H{
 			"scan_id": jobID,
 			"repos":   []GHScanResult{},
-			"total":   len(req.Repos),
+			"total":   len(repos),
 			"status":  "queued",
 			"stage":   "queued",
 			"source":  "github_content",
@@ -208,6 +219,10 @@ func GitHubRepoListHandler(logger *logrus.Logger) gin.HandlerFunc {
 		org := c.DefaultQuery("org", "")
 		url := "https://api.github.com/user/repos?per_page=100&sort=updated&type=all"
 		if org != "" {
+			if !repoPartRe.MatchString(org) || strings.Trim(org, ".") == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization name"})
+				return
+			}
 			url = fmt.Sprintf("https://api.github.com/orgs/%s/repos?per_page=100&sort=updated", org)
 		}
 
@@ -579,12 +594,13 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 	}
 
 	owner, name, ok := splitRepo(repo)
-	if !ok {
+	slug := owner + "/" + name
+	if !ok || !repoSlugRe.MatchString(slug) {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: "invalid repository (expected owner/name)", ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	meta, err := githubGET(ctx, client, token, fmt.Sprintf("%s/repos/%s/%s", githubAPIBase(), owner, name))
+	meta, err := githubGET(ctx, client, token, githubAPIBase()+"/repos/"+slug)
 	if err != nil {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
@@ -621,7 +637,10 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 	return result
 }
 
-var repoPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+var (
+	repoPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	repoSlugRe = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
+)
 
 func splitRepo(repo string) (string, string, bool) {
 	repo = strings.TrimSpace(strings.TrimPrefix(repo, "https://github.com/"))

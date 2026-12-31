@@ -65,7 +65,7 @@ const InboxHero: React.FC<InboxHeroProps> = ({
           <Typography sx={{ fontSize: 11, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'text.secondary' }}>
             {eyebrow}
           </Typography>
-          <Typography variant="h4" sx={{ fontWeight: 650, letterSpacing: '-0.03em', fontSize: { xs: '1.35rem', md: '1.7rem' }, mt: 0.5, color: '#ffffff' }}>
+          <Typography component="h1" variant="h4" sx={{ fontWeight: 650, letterSpacing: '-0.03em', fontSize: { xs: '1.35rem', md: '1.7rem' }, mt: 0.5, color: '#ffffff' }}>
             {title}
           </Typography>
           <Typography sx={{ color: 'text.secondary', mt: 1, maxWidth: 640 }}>{subtitle}</Typography>

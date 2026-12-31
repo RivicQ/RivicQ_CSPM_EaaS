@@ -20,6 +20,11 @@ oss_max_nodes    = 5
 db_tier        = "db-custom-4-16384"
 redis_memory_gb = 4
 
+# The control plane is private by default, so run kubectl from inside the VPC
+# (VPN, bastion or a private runner). To use a public endpoint instead, set this
+# to false and list the allowed ranges below.
+# gke_private_endpoint = false
+
 # Provide the exact CIDRs allowed to reach the GKE control plane.
 # authorized_networks = [
 #   { cidr = "203.0.113.10/32", name = "corp-vpn" }

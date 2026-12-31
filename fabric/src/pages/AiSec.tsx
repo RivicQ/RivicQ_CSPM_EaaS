@@ -27,7 +27,7 @@ const AiSec: React.FC = () => {
           { id: 'dataset', header: 'Dataset', get: (r) => r.dataset },
           { id: 'endpoint', header: 'Endpoint', get: (r) => r.endpoint, mono: true },
           { id: 'identity', header: 'AI identity', get: (r) => r.identity, mono: true },
-          { id: 'secret', header: 'Secret ref', get: (r) => r.secret, mono: true },
+          { id: 'secret', header: 'Secret ref', get: (r) => r.vaultRef, mono: true },
           { id: 'compliance', header: 'Mapping', get: (r) => r.compliance },
         ]}
       />

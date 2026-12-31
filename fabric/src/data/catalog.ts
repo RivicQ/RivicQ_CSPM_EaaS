@@ -212,9 +212,9 @@ export const ibom = [
 ];
 
 export const aibom = [
-  { model: 'fraud-xgb', provider: 'internal', dataset: 'txn-2024 (synthetic fixture)', endpoint: 'ml.nbx.example', identity: 'fraud-infer-sa', secret: 'MODEL_ENDPOINT_KEY', compliance: 'EU AI Act mapping' },
-  { model: 'ops-summarizer', provider: 'hosted LLM (declared)', dataset: 'ticket-notes (synthetic)', endpoint: 'analyst-proxy', identity: 'soc-bot', secret: '—', compliance: 'SOC 2 CC7.2 mapping' },
-  { model: 'kyc-embed', provider: 'internal', dataset: 'kyc-embeddings (synthetic)', endpoint: 'kyc-infer', identity: 'kyc-sa', secret: '—', compliance: 'GDPR Art. 32 mapping' },
+  { model: 'fraud-xgb', provider: 'internal', dataset: 'txn-2024 (synthetic fixture)', endpoint: 'ml.nbx.example', identity: 'fraud-infer-sa', vaultRef: 'MODEL_ENDPOINT_KEY', compliance: 'EU AI Act mapping' },
+  { model: 'ops-summarizer', provider: 'hosted LLM (declared)', dataset: 'ticket-notes (synthetic)', endpoint: 'analyst-proxy', identity: 'soc-bot', vaultRef: '—', compliance: 'SOC 2 CC7.2 mapping' },
+  { model: 'kyc-embed', provider: 'internal', dataset: 'kyc-embeddings (synthetic)', endpoint: 'kyc-infer', identity: 'kyc-sa', vaultRef: '—', compliance: 'GDPR Art. 32 mapping' },
 ];
 
 export const policies = [

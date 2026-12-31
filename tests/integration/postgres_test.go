@@ -192,7 +192,7 @@ func TestMustChangePasswordPersistsInSQLStore(t *testing.T) {
 		Email:              "bootstrap@mcp.example",
 		Name:               "Bootstrap",
 		Role:               authn.RoleAdmin,
-		PasswordHash:       "$2a$10$notarealhash",
+		PasswordHash:       strings.Repeat("x", 60),
 		MustChangePassword: true,
 		EmailVerified:      true,
 	}

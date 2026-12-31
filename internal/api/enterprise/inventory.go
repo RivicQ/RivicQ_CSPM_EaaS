@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -757,10 +758,20 @@ func (h *InventoryHandler) ImportSBOM(c *gin.Context) {
 	var sbomResult *discovery.SBOMResult
 
 	if scanPath != "" {
+		if strings.Contains(scanPath, "..") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "path must not contain .."})
+			return
+		}
 		absPath := scanPath
 		if !filepath.IsAbs(scanPath) {
 			wd, _ := os.Getwd()
 			absPath = filepath.Join(wd, scanPath)
+		}
+		absPath = filepath.Clean(absPath)
+		// Same allow-list as every other local scan (RIVICQ_SCAN_LOCAL_PATH_ROOTS).
+		if err := discovery.PolicyFromEnv().ValidateTarget(absPath); err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
 		}
 		var err error
 		sbomResult, err = discovery.ScanDirectoryForSBOM(absPath)

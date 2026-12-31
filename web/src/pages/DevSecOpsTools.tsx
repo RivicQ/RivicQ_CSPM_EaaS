@@ -138,14 +138,18 @@ const pipelineSteps = [
 ];
 
 const DevSecOpsTools: React.FC = () => {
-  const { edition } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
   const [probe, setProbe] = React.useState<Array<{ name: string; available?: boolean; used?: boolean; note?: string }>>([]);
 
   React.useEffect(() => {
+    if (isDemo || !backendReachable) {
+      setProbe([]);
+      return;
+    }
     intelligenceService.getTools()
       .then((r) => setProbe(r.data?.tools || []))
       .catch(() => setProbe([]));
-  }, []);
+  }, [isDemo, backendReachable]);
 
   return (
     <PageFrame

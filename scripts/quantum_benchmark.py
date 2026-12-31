@@ -85,10 +85,13 @@ def main() -> int:
     output = Path(args.output)
     if not output.is_absolute():
         output = ROOT / output
+    output = output.resolve()
+    if not output.is_relative_to(ROOT.resolve()):
+        raise SystemExit("--output must stay inside the repository")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    print(f"wrote {output.relative_to(ROOT)}")
+    print(f"wrote {output.relative_to(ROOT.resolve())}")
     for result in experiments["results"]:
         print(f"{result['name']}: passed={result.get('passed')} counts={result.get('counts')}")
     print(f"agility_score={agility['agility_score']} waves={len(agility['waves'])}")

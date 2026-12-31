@@ -21,12 +21,13 @@ import type { SimulatedFinding } from '../data/enterprise/types';
 
 const CSPM: React.FC = () => {
   const navigate = useNavigate();
-  const { isDemo } = useAuth();
+  const { isDemo, backendReachable } = useAuth();
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['cspm-overview'],
     queryFn: () => cspmService.getOverview().then((r) => r.data),
     refetchInterval: 30_000,
     retry: 1,
+    enabled: backendReachable && !isDemo,
   });
   const [selectedFinding, setSelectedFinding] = React.useState<SimulatedFinding | null>(null);
 

@@ -274,7 +274,7 @@ export const topology = [
   { id: 'db', label: 'PostgreSQL pay-postgres', kind: 'database' as NodeKind, note: 'card-hold' },
 ];
 
-export const nodeDetails: Record<string, { overview: string; risk: string; config: string; network: string; identity: string; vulns: string; secrets: string; data: string; crypto: string; compliance: string; activity: string }> = {
+export const nodeDetails: Record<string, { overview: string; risk: string; config: string; network: string; identity: string; vulns: string; vaultNotes: string; data: string; crypto: string; compliance: string; activity: string }> = {
   app: {
     overview: 'payments-api — synthetic production application in the Payments unit.',
     risk: 'High classical + quantum exposure via public TLS 1.0 and RSA-1024 edge.',
@@ -282,7 +282,7 @@ export const nodeDetails: Record<string, { overview: string; risk: string; confi
     network: 'Reached from alb/pay-public. Egress to pay-postgres and model-endpoint.',
     identity: 'Runs as pay-pod-sa (rds:*, s3:*).',
     vulns: 'QSF-1042, QSF-1101 related supply-chain hash.',
-    secrets: 'Uses PAYMENTS_DB_PASSWORD reference (name only).',
+    vaultNotes: 'Uses PAYMENTS_DB_PASSWORD reference (name only).',
     data: 'Reads card-hold through PostgreSQL.',
     crypto: 'Edge RSA-1024 / TLS 1.0. Canary ML-KEM-768 hybrid.',
     compliance: 'Mapped to PCI DSS 4.2.1 and DORA ICT risk — mappings only.',
@@ -295,7 +295,7 @@ export const nodeDetails: Record<string, { overview: string; risk: string; confi
     network: 'Private subnet. Path exists via service account.',
     identity: 'DB secret reference PAYMENTS_DB_PASSWORD.',
     vulns: 'Privilege path QSF-1114.',
-    secrets: 'Secret name only. Value never stored.',
+    vaultNotes: 'Secret name only. Value never stored.',
     data: 'card-hold archive, 7-year retention — HNDL hotspot.',
     crypto: 'In-transit TLS 1.3. Archive objects still wrapped with RSA-2048.',
     compliance: 'PCI DSS 3.5, GDPR storage limitation mapping.',

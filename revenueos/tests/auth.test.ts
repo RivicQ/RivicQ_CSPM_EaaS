@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   createSessionToken,
@@ -6,6 +7,8 @@ import {
   verifyPassword,
   verifySessionToken,
 } from "../lib/auth";
+
+process.env.JWT_SECRET = randomBytes(32).toString("hex");
 
 describe("authentication primitives", () => {
   it("hashes and verifies passwords without storing plaintext", async () => {

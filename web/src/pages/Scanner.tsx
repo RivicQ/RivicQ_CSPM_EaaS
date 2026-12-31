@@ -107,8 +107,9 @@ const mapApiScan = (s: any): ScanJob => ({
 
 const Scanner: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const { edition, isDemo } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
   const paid = isPaidEdition(edition);
+  const canQueryLiveApi = backendReachable && !isDemo;
   const [tab, setTab] = useState(() => (searchParams.get('tab') === 'github' ? 5 : 0));
   const [isScanning, setIsScanning] = useState(false);
   const [targetClass, setTargetClass] = useState<TargetClass>('website');
@@ -150,6 +151,7 @@ const Scanner: React.FC = () => {
     queryKey: ['scanner-benchmarks'],
     queryFn: () => benchmarkService.getSummary().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: canQueryLiveApi,
   });
 
   useEffect(() => {

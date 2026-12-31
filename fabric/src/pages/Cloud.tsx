@@ -82,7 +82,7 @@ const Cloud: React.FC = () => {
                 <span>Network</span><b>{detail.network}</b>
                 <span>Identity</span><b>{detail.identity}</b>
                 <span>Vulnerabilities</span><b>{detail.vulns}</b>
-                <span>Secrets</span><b>{detail.secrets}</b>
+                <span>Secrets</span><b>{detail.vaultNotes}</b>
                 <span>Data</span><b>{detail.data}</b>
                 <span>Crypto</span><b>{detail.crypto}</b>
                 <span>Compliance</span><b>{detail.compliance}</b>

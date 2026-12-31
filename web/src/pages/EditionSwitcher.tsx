@@ -1,11 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Box, Button, Chip, Container, Grid, Stack, Typography } from '@mui/material';
-import { ArrowForward, Lock, Security, WorkspacePremium, CloudQueue, Psychology, Storage, Shield } from '@mui/icons-material';
+import { ArrowBack, ArrowForward, Lock, Security, WorkspacePremium, CloudQueue, Psychology, Storage, Shield } from '@mui/icons-material';
 import { setEditionPreference, Edition } from '../config/editions';
 import BrandLogo from '../components/BrandLogo';
 import NebulaBackdrop from '../components/brand/NebulaBackdrop';
 import ArchifySurface from '../components/brand/ArchifySurface';
+import SiteFooter from '../components/brand/SiteFooter';
+import { useThemeMode } from '../theme/ThemeContext';
 import {
   ARCHIFY_FONTS,
   NEBULA,
@@ -17,6 +19,7 @@ import {
 
 const EditionSwitcher: React.FC = () => {
   const navigate = useNavigate();
+  const { mode } = useThemeMode();
 
   const chooseEdition = (edition: Edition) => {
     setEditionPreference(edition);
@@ -62,9 +65,18 @@ const EditionSwitcher: React.FC = () => {
         <Box sx={{ mb: 2 }}>
           <ArchifySurface placement="rail" variant="public" />
         </Box>
-        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
-          <BrandLogo dark />
-        </Box>
+        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap" sx={{ mb: 3 }}>
+          <BrandLogo dark={mode === 'dark'} />
+          <Button
+            component={Link}
+            to="/"
+            size="small"
+            startIcon={<ArrowBack />}
+            sx={{ color: NEBULA.muted, textTransform: 'none' }}
+          >
+            Back to site
+          </Button>
+        </Stack>
         <Stack spacing={2} sx={{ mb: 4, textAlign: 'center' }} alignItems="center">
           <Chip
             icon={<Lock />}
@@ -169,6 +181,7 @@ const EditionSwitcher: React.FC = () => {
           </Typography>
         </Box>
       </Container>
+      <SiteFooter />
     </Box>
   );
 };

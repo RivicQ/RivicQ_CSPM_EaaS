@@ -4,7 +4,7 @@ export function safeHttpsUrl(value: unknown): string | undefined {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return undefined;
-    return url.href;
+    return `https://${url.host}${url.pathname}${url.search}${url.hash}`;
   } catch {
     return undefined;
   }
@@ -17,9 +17,11 @@ const OAUTH_AUTHORIZE_ORIGIN = {
 
 /** Accepts only the provider's own sign-in origin, so a bad API response cannot redirect elsewhere. */
 export function oauthRedirectUrl(provider: keyof typeof OAUTH_AUTHORIZE_ORIGIN, value: unknown): string {
+  const origin = OAUTH_AUTHORIZE_ORIGIN[provider];
   const href = safeHttpsUrl(value);
-  if (!href || new URL(href).origin !== OAUTH_AUTHORIZE_ORIGIN[provider]) {
+  const url = href ? new URL(href) : undefined;
+  if (url?.origin !== origin) {
     throw new Error('The sign-in address returned by the server is not valid.');
   }
-  return href;
+  return `${origin}${url.pathname}${url.search}`;
 }

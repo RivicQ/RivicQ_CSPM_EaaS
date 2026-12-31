@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rivic-q/cryptobom-saas/internal/controls"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
+	"github.com/rivic-q/cryptobom-saas/internal/discovery"
 	"github.com/sirupsen/logrus"
 )
 
@@ -915,11 +916,7 @@ func (h *ComplianceHandler) getDefaultControls(framework string) []map[string]in
 }
 
 func (h *ComplianceHandler) fetchDelveData(endpoint, apiKey string) ([]map[string]interface{}, error) {
-	req, _ := http.NewRequest("GET", endpoint+"/api/v1/controls", nil)
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := callDelveAPI(DelveConfig{APIEndpoint: endpoint, APIKey: apiKey}, "GET", "/api/v1/controls", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -934,11 +931,7 @@ func (h *ComplianceHandler) fetchDelveData(endpoint, apiKey string) ([]map[strin
 }
 
 func (h *ComplianceHandler) fetchKertosData(endpoint, apiKey string) ([]map[string]interface{}, error) {
-	req, _ := http.NewRequest("GET", endpoint+"/api/compliance/controls", nil)
-	req.Header.Set("X-API-Key", apiKey)
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := callKertosAPI(KertosConfig{APIEndpoint: endpoint, APIKey: apiKey}, "GET", "/api/compliance/controls", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -953,7 +946,11 @@ func (h *ComplianceHandler) fetchKertosData(endpoint, apiKey string) ([]map[stri
 }
 
 func callDelveAPI(config DelveConfig, method, path string, body []byte) (*http.Response, error) {
-	req, err := http.NewRequest(method, config.APIEndpoint+path, bytes.NewBuffer(body))
+	target, err := discovery.PolicyFromEnv().OutboundURL(config.APIEndpoint, path)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(method, target, bytes.NewBuffer(body))
 	if err != nil {
 		return nil, err
 	}
@@ -961,20 +958,24 @@ func callDelveAPI(config DelveConfig, method, path string, body []byte) (*http.R
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 30 * time.Second}
-	return client.Do(req)
+	return discovery.PolicyFromEnv().OutboundClient(30 * time.Second).Do(req)
 }
 
 func callKertosAPI(config KertosConfig, method, path string, body []byte) (*http.Response, error) {
-	req, err := http.NewRequest(method, config.APIEndpoint+path, bytes.NewBuffer(body))
+	target, err := discovery.PolicyFromEnv().OutboundURL(config.APIEndpoint, path)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(method, target, bytes.NewBuffer(body))
 	if err != nil {
 		return nil, err
 	}
 
 	req.Header.Set("X-API-Key", config.APIKey)
-	req.Header.Set("X-Org-ID", config.OrgID)
+	if config.OrgID != "" {
+		req.Header.Set("X-Org-ID", config.OrgID)
+	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 30 * time.Second}
-	return client.Do(req)
+	return discovery.PolicyFromEnv().OutboundClient(30 * time.Second).Do(req)
 }
