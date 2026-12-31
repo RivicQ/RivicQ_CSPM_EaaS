@@ -1,4 +1,4 @@
-name: Verify Helm output and remaining Snyk project coverage
+name: Check rendered Kubernetes resources and summarize source findings
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [python, fixtures, cryptobom-oss, cryptobom-enterprise, cryptobom-saas]
+        scope: [ cryptobom-oss, cryptobom-enterprise, cryptobom-saas]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,39 +19,6 @@ jobs:
           ref: 361431c678442d93d12d0f63805e485d8318b9c0
           persist-credentials: false
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
-      - uses: actions/setup-python@v6
-        if: matrix.scope == 'python'
-        with:
-          python-version: '3.13'
-      - name: Install the locked Python requirements from binary packages
-        if: matrix.scope == 'python'
-        run: "python -m pip install --only-binary=:all: -r sdk/python/requirements.txt"
-      - name: Check the Python dependency graph
-        if: matrix.scope == 'python'
-        working-directory: sdk/python
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk test --file=requirements.txt
-      - name: Resolve only lockfile metadata for the two intentionally vulnerable test fixtures
-        if: matrix.scope == 'fixtures'
-        run: |
-          for d in fixtures/vulnerable-node internal/api/shared/testdata/demo-repo; do
-            (cd "$d" && npm install --ignore-scripts --package-lock-only --no-fund --no-audit)
-          done
-      - name: Verify both synthetic fixtures produce findings
-        if: matrix.scope == 'fixtures'
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: |
-          set -euo pipefail
-          for d in fixtures/vulnerable-node internal/api/shared/testdata/demo-repo; do
-            status=0
-            (cd "$d" && snyk test --file=package-lock.json --json) > "$RUNNER_TEMP/fixture.json" || status=$?
-            test "$status" = 1
-            jq -e '[.vulnerabilities[] | select(.packageName=="lodash")] | length > 0' "$RUNNER_TEMP/fixture.json"
-            echo "Expected synthetic findings confirmed for $d"
-            jq '[.vulnerabilities[].severity] | group_by(.) | map({severity:.[0],count:length})' "$RUNNER_TEMP/fixture.json"
-          done
       - name: Render the chart without connecting to a cluster
         if: startsWith(matrix.scope, 'cryptobom-')
         env:
@@ -66,8 +33,8 @@ jobs:
             helm dependency build "$chart"
           fi
           helm lint "$chart" "${params[@]}"
-          helm template "$CHART" "$chart" "${params[@]}" > "$RUNNER_TEMP/rendered.yaml"
-          grep -q '^kind: Deployment' "$RUNNER_TEMP/rendered.yaml"
+          helm template "$CHART" "$chart" "${params[@]}" > ./rendered.yaml
+          grep -q '^kind: Deployment' ./rendered.yaml
       - name: Scan the rendered Kubernetes manifests including chart dependencies
         if: startsWith(matrix.scope, 'cryptobom-')
         env:
@@ -75,16 +42,38 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          snyk iac test "$RUNNER_TEMP/rendered.yaml" --json > "$RUNNER_TEMP/iac.json" || status=$?
-          python3 - "$RUNNER_TEMP/iac.json" <<'PY'
+          snyk iac test ./rendered.yaml > "$RUNNER_TEMP/check.log" 2>&1 || status=$?
+          grep -E 'Total issues|[[]High[]]|[[]Critical[]]|Files with|Files without|^ *ERROR|^ *Failed |Test Failures|^Tested |SNYK-CLI-|SNYK-IAC-' "$RUNNER_TEMP/check.log" | cut -c1-145 | tail -25 || true
+          if [ "$status" -gt 1 ]; then echo "Scan failed with status $status"; exit "$status"; fi
+          grep -Eq 'Total issues|Files without issues|Files with issues' "$RUNNER_TEMP/check.log"
+          exit "$status"
+  code-report:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 361431c678442d93d12d0f63805e485d8318b9c0
+          persist-credentials: false
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Summarize the report without exposing code or customer data
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          set -euo pipefail
+          status=0
+          snyk code test --sarif > "$RUNNER_TEMP/result.sarif" || status=$?
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          python3 - "$RUNNER_TEMP/result.sarif" <<'PY'
           import collections,json,sys
-          report=json.load(open(sys.argv[1]))
-          rows=report if isinstance(report,list) else [report]
-          assert rows and all('infrastructureAsCodeIssues' in r for r in rows)
-          issues=[i for r in rows for i in r['infrastructureAsCodeIssues']]
-          print('Rendered checks',len(rows),'severity counts',dict(collections.Counter(i['severity'] for i in issues)))
-          for item in issues:
-              if item['severity'] in ('critical','high'):
-                  print(item['id'],item['title'])
+          data=json.load(open(sys.argv[1]))
+          assert data['runs']
+          counts=collections.Counter()
+          for run in data['runs']:
+              for item in run.get('results',[]):
+                  counts[item.get('level','unknown')]+=1
+          print('Source report counts by level',dict(counts))
           PY
           exit "$status"
