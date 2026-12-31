@@ -139,7 +139,7 @@ func listGHScanJobs() []*ghScanJob {
 
 // EngineVersion identifies the content-analysis rule set. Bump it when rule
 // behaviour changes so reports can explain a shift in finding counts.
-const EngineVersion = "rivicq-content-scanner/1.1.0"
+const EngineVersion = "rivicq-content-scanner/1.2.0"
 
 // findingFingerprint is the tenant-independent identity of a finding. Repeated
 // scans of unchanged content produce the same fingerprint, which is what makes
@@ -305,11 +305,12 @@ var interestingExt = map[string]bool{
 	".go": true, ".py": true, ".js": true, ".jsx": true, ".ts": true, ".tsx": true,
 	".java": true, ".rs": true, ".rb": true, ".php": true, ".cs": true, ".c": true, ".cpp": true,
 	".json": true, ".yml": true, ".yaml": true, ".xml": true, ".tf": true, ".mod": true,
-	".sum": true, ".txt": true, ".toml": true, ".gradle": true, ".env": true,
+	".sum": true, ".txt": true, ".toml": true, ".gradle": true, ".env": true, ".lock": true,
+	".pem": true, ".key": true, ".crt": true, ".conf": true, ".sh": true, ".properties": true,
 }
 
 var interestingNames = map[string]bool{
-	"dockerfile": true, "docker-compose.yml": true, "docker-compose.yaml": true,
+	"dockerfile": true, "makefile": true, "docker-compose.yml": true, "docker-compose.yaml": true,
 	"package.json": true, "package-lock.json": true, "go.mod": true, "go.sum": true,
 	"requirements.txt": true, "pom.xml": true, "cargo.toml": true, "gemfile": true,
 	"composer.json": true, "config.env": true, "secrets.fixture": true,
@@ -340,7 +341,10 @@ func maskSecret(s string) string {
 
 func isPlaceholderSecret(s string) bool {
 	l := strings.ToLower(s)
-	return strings.Contains(l, "${{") ||
+	return strings.Contains(l, "${") ||
+		strings.Contains(l, "$(") || // filled in by the shell at run time
+		strings.Contains(l, `"$`) || // shell variable, not a value
+		strings.Contains(l, "0x0000000000") || // zero address, not a credential
 		strings.Contains(l, "secrets.") ||
 		strings.Contains(l, "replace_with") ||
 		strings.Contains(l, "changeme") ||
@@ -534,6 +538,42 @@ var documentationExtensions = map[string]bool{
 	".md": true, ".markdown": true, ".rst": true, ".txt": true, ".adoc": true,
 }
 
+var lockfileNames = map[string]bool{
+	"package-lock.json": true, "npm-shrinkwrap.json": true, "yarn.lock": true, "pnpm-lock.yaml": true,
+	"go.sum": true, "cargo.lock": true, "poetry.lock": true, "composer.lock": true, "gemfile.lock": true,
+}
+
+var (
+	tfBlockRe    = regexp.MustCompile(`(?m)^\s*(egress|ingress|route|variable|resource|module|locals|output)\b.*$`)
+	tfOutboundRe = regexp.MustCompile(`(?i)^\s*(egress|route)\b|"aws_route"|(type|direction)\s*=\s*"egress"`)
+)
+
+// openIngressIndex returns the first 0.0.0.0/0 that can admit traffic, or -1.
+// Outbound rules and default routes use the same CIDR and are normal.
+func openIngressIndex(content string) int {
+	const anywhere = "0.0.0.0/0"
+	blocks := tfBlockRe.FindAllStringIndex(content, -1)
+	for from := 0; ; {
+		i := strings.Index(content[from:], anywhere)
+		if i < 0 {
+			return -1
+		}
+		at := from + i
+		start, end := 0, len(content)
+		for _, b := range blocks {
+			if b[0] > at {
+				end = b[0]
+				break
+			}
+			start = b[0]
+		}
+		if !tfOutboundRe.MatchString(content[start:end]) {
+			return at
+		}
+		from = at + len(anywhere)
+	}
+}
+
 // isDocumentationPath reports whether a path is documentation rather than code.
 func isDocumentationPath(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
@@ -564,7 +604,8 @@ func AnalyzeRepositoryFiles(repo string, files []RepoFile, demo bool) GHScanResu
 			// false positives for a regex scanner, and documentation is also the
 			// least useful place to action a finding. Secret rules are exempt:
 			// a leaked credential pasted into a README is a real incident.
-			if isDocumentationPath(file.Path) {
+			// Lockfiles name every transitive package, not how crypto is used.
+			if isDocumentationPath(file.Path) || lockfileNames[base] {
 				continue
 			}
 			loc := rule.re.FindStringIndex(content)
@@ -594,14 +635,18 @@ func AnalyzeRepositoryFiles(repo string, files []RepoFile, demo bool) GHScanResu
 		}
 
 		for _, rule := range secretRules {
-			loc := rule.re.FindStringIndex(content)
+			// A placeholder must not hide a real credential further down.
+			var loc []int
+			for _, m := range rule.re.FindAllStringIndex(content, -1) {
+				if !isPlaceholderSecret(content[m[0]:m[1]]) {
+					loc = m
+					break
+				}
+			}
 			if loc == nil {
 				continue
 			}
 			match := content[loc[0]:loc[1]]
-			if isPlaceholderSecret(match) {
-				continue
-			}
 			findings = append(findings, GHFinding{
 				RuleID:      rule.ruleID,
 				Confidence:  rule.confidence,
@@ -659,12 +704,12 @@ func AnalyzeRepositoryFiles(repo string, files []RepoFile, demo bool) GHScanResu
 		}
 
 		if strings.HasSuffix(base, ".tf") || strings.Contains(file.Path, "terraform") {
-			if strings.Contains(content, "0.0.0.0/0") {
+			if at := openIngressIndex(content); at >= 0 {
 				findings = append(findings, GHFinding{
 					RuleID: "iac.open-cidr", Confidence: 0.8,
-					FilePath: file.Path, LineNumber: lineOf(content, strings.Index(content, "0.0.0.0/0")),
+					FilePath: file.Path, LineNumber: lineOf(content, at),
 					FindingType: "IAC", Algorithm: "terraform", Severity: "HIGH",
-					Description: "Security group allows 0.0.0.0/0", Remediation: "Restrict CIDR to known networks.",
+					Description: "Network rule open to the internet (0.0.0.0/0)", Remediation: "Restrict CIDR to known networks.",
 					OWASP: "A01:2021 Broken Access Control", CWE: "CWE-284", Tool: "rivicq-iac-analyzer", Demo: demo,
 				})
 			}

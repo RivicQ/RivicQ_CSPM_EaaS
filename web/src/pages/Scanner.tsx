@@ -27,6 +27,7 @@ interface ScanJob {
   startedAt?: string;
   findings: number;
   progress: number;
+  warnings?: string[];
   error?: string;
 }
 
@@ -101,6 +102,7 @@ const mapApiScan = (s: any): ScanJob => ({
   findings: s.findings?.total ?? 0,
   progress: typeof s.progress === 'number' ? s.progress : (s.status === 'completed' ? 100 : 0),
   error: s.error ? String(s.error) : undefined,
+  warnings: Array.isArray(s.warnings) ? s.warnings.map(String) : undefined,
 });
 
 const Scanner: React.FC = () => {
@@ -195,6 +197,7 @@ const Scanner: React.FC = () => {
           progress,
           findings: data.findings?.total ?? job.findings,
           error: data.error ? String(data.error) : job.error,
+          warnings: Array.isArray(data.warnings) ? data.warnings.map(String) : job.warnings,
         }));
         if (data.finding_items?.length) {
           setLiveFindings(data.finding_items);
@@ -479,6 +482,12 @@ const Scanner: React.FC = () => {
                     <Chip label={job.status} size="small" color={job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'primary'} />
                     {job.status === 'completed' && <Chip label={`${job.findings} findings`} size="small" />}
                   </Stack>
+                  {job.status === 'completed' && !!job.warnings?.length && (
+                    <Alert severity="warning" sx={{ mt: 1.5 }}>
+                      <Typography variant="body2">Some checks could not run, so these are not covered by the result:</Typography>
+                      {job.warnings.map((w) => <Typography key={w} variant="body2">{w}</Typography>)}
+                    </Alert>
+                  )}
                   {job.status === 'failed' && (
                     <Alert severity="error" sx={{ mt: 1.5 }}>
                       <Typography variant="subtitle2" fontWeight={800}>Scan failed</Typography>

@@ -1,6 +1,6 @@
 # RivicQ Scanner Accuracy Report
 
-Engine version: `rivicq-content-scanner/1.1.0`
+Engine version: `rivicq-content-scanner/1.2.0`
 PQC taxonomy version: `rivicq-pqc-taxonomy/1.0.0`
 Measured: against commit `82a6785` plus the hardening changes in
 `RIVICQ_HARDENING_REPORT.md`.

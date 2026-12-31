@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -88,32 +87,4 @@ func TestSSHScanner_Scan_DSAHostKey_Findings(t *testing.T) {
 		assert.False(t, f.ScannedAt.IsZero())
 	}
 	assert.True(t, hasRSA, fmt.Sprintf("expected RSA_HOST_KEY finding, got: %+v", findings))
-}
-
-func TestSSHScanner_ScanBanner_HostKeyExtracted(t *testing.T) {
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-
-	signer, err := ssh.NewSignerFromKey(rsaKey)
-	require.NoError(t, err)
-
-	port, cleanup := startMockSSHServer(t, signer, []string{"curve25519-sha256"})
-	defer cleanup()
-
-	scanner := newTestSSHScanner()
-	target := Target{
-		ID: "ssh-test", Host: "127.0.0.1", Port: port,
-		Protocol: "ssh", Label: "Test SSH Banner",
-	}
-
-	// Call scanBanner directly
-	findings, _ := scanner.scanBanner(context.Background(), target, time.Now())
-	// Should detect RSA host key
-	found := false
-	for _, f := range findings {
-		if f.FindingType == "RSA_HOST_KEY" {
-			found = true
-		}
-	}
-	assert.True(t, found, "expected RSA_HOST_KEY from scanBanner")
 }

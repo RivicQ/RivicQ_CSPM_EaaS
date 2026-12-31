@@ -832,6 +832,10 @@ func GetCBOMScanStatus(db *database.DB, logger *logrus.Logger) gin.HandlerFunc {
 
 		if job.Status == "completed" && job.Result != nil {
 			r := job.Result
+			if len(r.Errors) > 0 {
+				// Part of the scan did not run, so its silence is not a pass.
+				resp["warnings"] = r.Errors
+			}
 			resp["findings"] = gin.H{
 				"total":          r.Summary.TotalFindings,
 				"critical":       r.Summary.Critical,

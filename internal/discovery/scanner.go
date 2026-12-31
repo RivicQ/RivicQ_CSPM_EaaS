@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -178,7 +179,7 @@ func (s *Scanner) scanSBOM(ctx context.Context, target Target) ([]Finding, []CBO
 func evidenceForLibrary(name, version string) string {
 	evidence := "Library: " + name
 	if version != "" {
-		evidence += " v" + version
+		evidence += " v" + strings.TrimPrefix(version, "v")
 	}
 	return evidence
 }

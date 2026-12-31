@@ -2,8 +2,12 @@ package discovery
 
 import (
 	"context"
+	"crypto/rsa"
+	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,130 +29,86 @@ func (s *SSHScanner) effectivePolicy() TargetPolicy {
 	return PolicyFromEnv()
 }
 
-// Scan connects to an SSH server and returns findings about weak cryptography
-func (s *SSHScanner) Scan(ctx context.Context, target Target) ([]Finding, error) {
-	var findings []Finding
-	now := time.Now()
+// errHostKeySeen stops a probe once the server has proved its host key. The
+// scanner has what it needs by then and must never go on to authentication.
+var errHostKeySeen = errors.New("host key recorded")
 
-	var negotiatedKex string
-	var hostKeyAlgo string
-
-	cfg := &ssh.ClientConfig{
-		User: "scanner",
-		Auth: []ssh.AuthMethod{
-			ssh.Password(""),
-		},
-		//nolint:gosec // intentionally accepting any host key for scanning purposes
-		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
-			hostKeyAlgo = key.Type()
-			return nil
-		},
-		Config: ssh.Config{
-			KeyExchanges: []string{
-				"diffie-hellman-group1-sha1",
-				"diffie-hellman-group14-sha1",
-				"diffie-hellman-group14-sha256",
-				"diffie-hellman-group16-sha512",
-				"ecdh-sha2-nistp256",
-				"curve25519-sha256",
-			},
-		},
-		Timeout: 10 * time.Second,
-	}
-
-	addr := fmt.Sprintf("%s:%d", target.Host, target.Port)
-
+// probe runs one key exchange with the given algorithms and returns the host
+// key, or an error when the server does not accept them.
+func (s *SSHScanner) probe(ctx context.Context, addr string, kex, hostKeys []string) (ssh.PublicKey, error) {
 	// Enforce the policy at connect time rather than trusting the check made
 	// before the scan was queued: DNS may have been rebound in between.
-	policy := s.effectivePolicy()
-	conn, err := policy.DialContext(ctx, "tcp", addr)
+	conn, err := s.effectivePolicy().DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", addr, err)
 	}
 	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(dialTimeout))
 
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		// Even a failed auth gives us server banner / algo info
-		// Try to extract info from the error or partial connection
-		// If we can't connect at all, return error
-		if !strings.Contains(err.Error(), "unable to authenticate") &&
-			!strings.Contains(err.Error(), "no supported methods remain") {
-			// Real connection failure – try to get algo info from banner
-			return s.scanBanner(ctx, target, now)
-		}
-	}
-	if sshConn != nil {
-		defer func() { _ = sshConn.Close() }()
-		go ssh.DiscardRequests(reqs)
-		for range chans {
-			// drain
-		}
-		negotiatedKex = string(sshConn.ClientVersion())
-	}
-
-	_ = negotiatedKex
-
-	// Analyze host key algorithm
-	hostKeyFindings := s.checkHostKey(target, hostKeyAlgo, now)
-	findings = append(findings, hostKeyFindings...)
-
-	return findings, nil
-}
-
-// scanBanner performs a lightweight SSH banner probe to gather KEX info
-func (s *SSHScanner) scanBanner(ctx context.Context, target Target, now time.Time) ([]Finding, error) {
-	var findings []Finding
-	var hostKeyAlgo string
-
-	cfg := &ssh.ClientConfig{
+	var hostKey ssh.PublicKey
+	_, _, _, err = ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
 		User: "scanner",
-		Auth: []ssh.AuthMethod{
-			ssh.Password("wrongpassword"),
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			hostKey = key
+			return errHostKeySeen
 		},
-		//nolint:gosec // intentionally accepting any host key for scanning purposes
-		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
-			hostKeyAlgo = key.Type()
-			return nil
-		},
-		Config: ssh.Config{
-			KeyExchanges: []string{
-				"diffie-hellman-group1-sha1",
-				"diffie-hellman-group14-sha1",
-				"diffie-hellman-group14-sha256",
-				"ecdh-sha2-nistp256",
-				"curve25519-sha256",
-			},
-		},
-		Timeout: 10 * time.Second,
+		HostKeyAlgorithms: hostKeys,
+		Config:            ssh.Config{KeyExchanges: kex},
+	})
+	if hostKey == nil {
+		return nil, fmt.Errorf("ssh handshake %s: %w", addr, err)
 	}
+	return hostKey, nil
+}
 
-	addr := fmt.Sprintf("%s:%d", target.Host, target.Port)
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", addr)
+// Scan reads the host keys and weak key exchanges an SSH server accepts. It
+// never attempts to sign in.
+func (s *SSHScanner) Scan(ctx context.Context, target Target) ([]Finding, error) {
+	now := time.Now()
+	addr := net.JoinHostPort(target.Host, strconv.Itoa(target.Port))
+
+	supported, insecure := ssh.SupportedAlgorithms(), ssh.InsecureAlgorithms()
+	allKex := slices.Concat(supported.KeyExchanges, insecure.KeyExchanges)
+	allKeys := slices.Concat(supported.HostKeys, insecure.HostKeys)
+
+	key, err := s.probe(ctx, addr, allKex, allKeys)
 	if err != nil {
-		return nil, fmt.Errorf("dial %s: %w", addr, err)
+		return nil, err
 	}
-	defer func() { _ = conn.Close() }()
+	findings := s.checkHostKey(target, key.Type(), sshKeyBits(key), now)
 
-	sshConn, _, _, err := ssh.NewClientConn(conn, addr, cfg)
-	if sshConn != nil {
-		defer func() { _ = sshConn.Close() }()
+	// The first probe only shows the preferred host key. Ask for the others.
+	for _, algos := range [][]string{
+		{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA},
+		{"ssh-dss"}, // DSA
+	} {
+		if slices.Contains(algos, key.Type()) {
+			continue
+		}
+		if other, err := s.probe(ctx, addr, allKex, algos); err == nil {
+			findings = append(findings, s.checkHostKey(target, other.Type(), sshKeyBits(other), now)...)
+		}
 	}
-	// Expected to fail on auth, but host key will be set
 
-	hostKeyFindings := s.checkHostKey(target, hostKeyAlgo, now)
-	findings = append(findings, hostKeyFindings...)
-
-	// If connection used weak KEX, add finding
-	if err != nil && strings.Contains(err.Error(), "group1") {
-		findings = append(findings, s.weakKEXFinding(target, "diffie-hellman-group1-sha1", now))
+	for _, kex := range []string{ssh.InsecureKeyExchangeDH1SHA1, ssh.InsecureKeyExchangeDH14SHA1} {
+		if _, err := s.probe(ctx, addr, []string{kex}, allKeys); err == nil {
+			findings = append(findings, s.weakKEXFinding(target, kex, now))
+		}
 	}
-
 	return findings, nil
 }
 
-func (s *SSHScanner) checkHostKey(target Target, hostKeyAlgo string, now time.Time) []Finding {
+// sshKeyBits returns the RSA modulus size, or 0 for other key types.
+func sshKeyBits(key ssh.PublicKey) int {
+	if ck, ok := key.(ssh.CryptoPublicKey); ok {
+		if pub, ok := ck.CryptoPublicKey().(*rsa.PublicKey); ok {
+			return pub.N.BitLen()
+		}
+	}
+	return 0
+}
+
+func (s *SSHScanner) checkHostKey(target Target, hostKeyAlgo string, bits int, now time.Time) []Finding {
 	var findings []Finding
 
 	switch {
@@ -175,6 +135,16 @@ func (s *SSHScanner) checkHostKey(target Target, hostKeyAlgo string, now time.Ti
 			ScannedAt:   now,
 		})
 	case strings.HasPrefix(hostKeyAlgo, "ssh-rsa"):
+		severity, evidence := SeverityMedium, "SSH host key algorithm: "+hostKeyAlgo
+		if bits > 0 {
+			evidence += fmt.Sprintf(" (%d bits)", bits)
+			switch {
+			case bits < 2048:
+				severity = SeverityCritical
+			case bits >= 3072:
+				severity = SeverityInfo
+			}
+		}
 		findings = append(findings, Finding{
 			ID:          uuid.New().String(),
 			TargetID:    target.ID,
@@ -185,9 +155,10 @@ func (s *SSHScanner) checkHostKey(target Target, hostKeyAlgo string, now time.Ti
 			FindingType: "RSA_HOST_KEY",
 			Title:       "RSA Host Key (Upgrade to Ed25519 Recommended)",
 			Description: "RSA host keys are acceptable if ≥3072 bits, but Ed25519 is preferred for better performance and security.",
-			Evidence:    fmt.Sprintf("SSH host key algorithm: %s", hostKeyAlgo),
-			Severity:    SeverityMedium,
+			Evidence:    evidence,
+			Severity:    severity,
 			Algorithm:   "RSA",
+			KeyLength:   bits,
 			Remediation: "Prefer Ed25519 host keys: run 'ssh-keygen -t ed25519 -f /etc/ssh/ssh_host_ed25519_key'.",
 			BSIRef:      "BSI TR-02102-4, Section 3.4",
 			DORARef:     "DORA Art. 9(2)",
@@ -206,8 +177,8 @@ func (s *SSHScanner) weakKEXFinding(target Target, kex string, now time.Time) Fi
 
 	if kex == "diffie-hellman-group1-sha1" {
 		severity = SeverityCritical
-		title = "CRITICAL: Oakley Group 1 (768-bit DH) KEX Detected"
-		desc = "diffie-hellman-group1-sha1 uses 768-bit Diffie-Hellman (Oakley Group 1) which is trivially breakable with modern hardware (Logjam attack)."
+		title = "CRITICAL: 1024-bit DH (Oakley Group 2) KEX Detected"
+		desc = "diffie-hellman-group1-sha1 uses 1024-bit Diffie-Hellman (Oakley Group 2) with SHA-1, which is within reach of well-funded attackers (Logjam)."
 	}
 
 	return Finding{

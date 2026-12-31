@@ -18,7 +18,7 @@ func TestSSHScanner_CheckHostKey_DSA_Critical(t *testing.T) {
 	s := newTestSSHScanner()
 	findings := s.checkHostKey(
 		Target{ID: "t1", Host: "localhost", Port: 2222, Protocol: "ssh", Label: "Test SSH"},
-		"ssh-dss",
+		"ssh-dss", 0,
 		time.Now(),
 	)
 
@@ -34,7 +34,7 @@ func TestSSHScanner_CheckHostKey_RSA_Medium(t *testing.T) {
 	s := newTestSSHScanner()
 	findings := s.checkHostKey(
 		Target{ID: "t1", Host: "localhost", Port: 2222, Protocol: "ssh", Label: "Test SSH"},
-		"ssh-rsa",
+		"ssh-rsa", 0,
 		time.Now(),
 	)
 
@@ -47,7 +47,7 @@ func TestSSHScanner_CheckHostKey_Ed25519_NoFindings(t *testing.T) {
 	s := newTestSSHScanner()
 	findings := s.checkHostKey(
 		Target{ID: "t1", Host: "localhost", Port: 2222, Protocol: "ssh", Label: "Test SSH"},
-		"ssh-ed25519",
+		"ssh-ed25519", 0,
 		time.Now(),
 	)
 	assert.Empty(t, findings)

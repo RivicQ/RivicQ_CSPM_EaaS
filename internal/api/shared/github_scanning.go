@@ -1,6 +1,8 @@
 package shared
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -10,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -495,6 +498,10 @@ func GitHubWebhookHandler(logger *logrus.Logger) gin.HandlerFunc {
 
 		logger.WithField("repo", fullName).Info("Webhook for repository")
 		token := os.Getenv("GITHUB_TOKEN")
+		if token == "" && !demoModeEnabled() {
+			c.JSON(http.StatusBadGateway, gin.H{"error": "GitHub token not configured"})
+			return
+		}
 
 		// Queue the scan instead of starting it inline: a burst of deliveries
 		// must not turn into a burst of outbound GitHub calls. The slot is
@@ -585,45 +592,24 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 		branch = "main"
 	}
 
-	treeURL := fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", githubAPIBase(), owner, name, branch)
-	tree, err := githubGET(ctx, client, token, treeURL)
+	head, err := githubGET(ctx, client, token, fmt.Sprintf("%s/repos/%s/%s/commits/%s", githubAPIBase(), owner, name, url.PathEscape(branch)))
 	if err != nil {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), DefaultBranch: branch, ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
+	sha, _ := head["sha"].(string)
 
-	sha, _ := tree["sha"].(string)
-	rawTree, _ := tree["tree"].([]interface{})
-	paths := make([]string, 0)
-	for _, item := range rawTree {
-		m, _ := item.(map[string]interface{})
-		p, _ := m["path"].(string)
-		typ, _ := m["type"].(string)
-		if typ != "blob" || p == "" || !isInterestingPath(p) {
-			continue
-		}
-		paths = append(paths, p)
-		limit := 40
-		if deep {
-			limit = 80
-		}
-		if len(paths) >= limit {
-			break
-		}
-	}
-
-	files := make([]RepoFile, 0, len(paths))
-	for _, p := range paths {
-		content, ferr := githubFileContent(ctx, client, token, owner, name, p)
-		if ferr != nil {
-			logger.WithError(ferr).WithField("path", p).Debug("skip file")
-			continue
-		}
-		files = append(files, RepoFile{Path: p, Content: content})
+	files, truncated, err := githubRepoFiles(ctx, token, owner, name, sha, deep)
+	if err != nil {
+		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), DefaultBranch: branch, CommitSHA: sha, ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
 
 	result := AnalyzeRepositoryFiles(repo, files, false)
 	result.DefaultBranch = branch
 	result.CommitSHA = sha
+	if truncated {
+		result.Status = "partial"
+		result.Error = fmt.Sprintf("repository is larger than the scan limit; only the first %d files were read", len(files))
+	}
 	logger.WithFields(logrus.Fields{"repo": repo, "files": len(files), "findings": result.Summary.TotalFindings}).Info("GitHub content scan completed")
 	return result
 }
@@ -662,25 +648,59 @@ func githubGET(ctx context.Context, client *http.Client, token, url string) (map
 	return out, nil
 }
 
-func githubFileContent(ctx context.Context, client *http.Client, token, owner, name, path string) (string, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/contents/%s", githubAPIBase(), owner, name, path)
-	payload, err := githubGET(ctx, client, token, url)
+// githubRepoFiles downloads the repository once, as an archive, and returns the
+// files worth analysing. truncated is true when a limit stopped it early.
+func githubRepoFiles(ctx context.Context, token, owner, name, ref string, includeFixtures bool) (files []RepoFile, truncated bool, err error) {
+	archiveURL := fmt.Sprintf("%s/repos/%s/%s/tarball/%s", githubAPIBase(), owner, name, ref)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, archiveURL, nil)
 	if err != nil {
-		return "", err
+		return nil, false, err
 	}
-	encoded, _ := payload["content"].(string)
-	if encoded == "" {
-		return "", fmt.Errorf("empty content")
-	}
-	encoded = strings.ReplaceAll(encoded, "\n", "")
-	raw, err := base64.StdEncoding.DecodeString(encoded)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
 	if err != nil {
-		return "", err
+		return nil, false, err
 	}
-	if len(raw) > 512*1024 {
-		raw = raw[:512*1024]
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("GitHub archive for %s/%s returned %d", owner, name, resp.StatusCode)
 	}
-	return string(raw), nil
+	gz, err := gzip.NewReader(resp.Body)
+	if err != nil {
+		return nil, false, fmt.Errorf("read archive: %w", err)
+	}
+	// Bounds the unpacked size, so a crafted archive cannot exhaust memory.
+	unpacked := &io.LimitedReader{R: gz, N: maxRepoArchiveBytes}
+	tr := tar.NewReader(unpacked)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) && unpacked.N > 0 {
+			return files, false, nil
+		}
+		if err != nil {
+			if unpacked.N <= 0 {
+				return files, true, nil
+			}
+			return nil, false, fmt.Errorf("read archive: %w", err)
+		}
+		// Entries sit under one generated top-level directory.
+		_, rel, ok := strings.Cut(hdr.Name, "/")
+		if !ok || hdr.Typeflag != tar.TypeReg || hdr.Size > MaxRepoFileBytes || !RepoPathIncluded(rel, includeFixtures) {
+			continue
+		}
+		if len(files) >= MaxRepoFiles {
+			return files, true, nil
+		}
+		body, err := io.ReadAll(tr)
+		if err != nil {
+			if unpacked.N <= 0 {
+				return files, true, nil
+			}
+			return nil, false, fmt.Errorf("read archive: %w", err)
+		}
+		files = append(files, RepoFile{Path: rel, Content: string(body)})
+	}
 }
 
 func SetupGitHubScanningRoutes(router *gin.RouterGroup, logger *logrus.Logger) {

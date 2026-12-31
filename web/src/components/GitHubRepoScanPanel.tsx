@@ -102,7 +102,7 @@ const GitHubRepoScanPanel: React.FC = () => {
     setError(null);
     setResult(null);
     try {
-      const { data } = await gitHubScanService.scanRepos([target], 'crypto', true);
+      const { data } = await gitHubScanService.scanRepos([target], 'crypto', false);
       const scanId = data?.scan_id as string | undefined;
       let payload: ScanPayload = data;
       setResult(payload);
@@ -116,6 +116,9 @@ const GitHubRepoScanPanel: React.FC = () => {
           if (payload?.status && TERMINAL.has(payload.status)) break;
           await sleep(1000);
         }
+      }
+      if (payload?.repos?.[0]?.status === 'partial') {
+        setError(`Partial scan: ${payload.repos[0].error || 'some files were not read'}.`);
       }
       if (payload?.status === 'failed') {
         setError(payload.error || payload.repos?.[0]?.error || 'GitHub scan failed. This is not a completed scan.');
