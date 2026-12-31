@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '24.x'
 
 jobs:
   # CodeQL Analysis
@@ -239,9 +239,14 @@ jobs:
 
       - name: Generate ephemeral runtime credentials
         run: |
-          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          set -euo pipefail
+          jwt_secret="$(openssl rand -hex 48)"
+          password="Ci-$(openssl rand -hex 16)-Aa9!"
+          echo "::add-mask::$jwt_secret"
+          echo "::add-mask::$password"
+          echo "JWT_SECRET=$jwt_secret" >> "$GITHUB_ENV"
           echo "AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
-          echo "AUTH_BOOTSTRAP_PASSWORD=Ci-$(openssl rand -hex 16)-Aa9!" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_PASSWORD=$password" >> "$GITHUB_ENV"
 
       - name: Generate local CI license
         run: |
@@ -342,9 +347,14 @@ jobs:
 
       - name: Generate ephemeral runtime credentials
         run: |
-          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          set -euo pipefail
+          jwt_secret="$(openssl rand -hex 48)"
+          password="Ci-$(openssl rand -hex 16)-Aa9!"
+          echo "::add-mask::$jwt_secret"
+          echo "::add-mask::$password"
+          echo "JWT_SECRET=$jwt_secret" >> "$GITHUB_ENV"
           echo "AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
-          echo "AUTH_BOOTSTRAP_PASSWORD=Ci-$(openssl rand -hex 16)-Aa9!" >> "$GITHUB_ENV"
+          echo "AUTH_BOOTSTRAP_PASSWORD=$password" >> "$GITHUB_ENV"
 
 
       - name: Generate local CI license
@@ -390,6 +400,7 @@ jobs:
         run: |
           set -euo pipefail
           new_password="Ci-$(openssl rand -hex 16)-Aa9!"
+          echo "::add-mask::$new_password"
           login_response=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
             -H 'Content-Type: application/json' \
             --data "$(jq -n --arg e "$AUTH_BOOTSTRAP_EMAIL" --arg p "$AUTH_BOOTSTRAP_PASSWORD" '{email: $e, password: $p}')")
@@ -399,6 +410,7 @@ jobs:
             echo "bootstrap login failed during validation" >&2
             exit 1
           fi
+          echo "::add-mask::$token"
           if [[ "$must_change" == "true" ]]; then
             curl -fsS -X POST http://localhost:8080/api/v1/auth/change-password \
               -H 'Content-Type: application/json' \
@@ -883,7 +895,6 @@ jobs:
     needs: build-and-test
     permissions:
       contents: read
-      pages: write
 
     steps:
       - name: Checkout code
@@ -899,6 +910,15 @@ jobs:
       - name: Install frontend dependencies
         working-directory: web
         run: npm ci
+
+      - name: Check all web dependency locks for high or critical findings
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in web fabric integrations/convex revenueos; do
+            echo "Auditing $project"
+            (cd "$project" && npm audit --package-lock-only --ignore-scripts --audit-level=high)
+          done
 
       - name: Build frontend (docs artifact)
         working-directory: web
