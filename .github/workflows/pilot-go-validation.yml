@@ -1,117 +1,90 @@
-name: Validate the GKE template and patched Go dependencies
-
+name: Verify Helm output and remaining Snyk project coverage
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
     paths: ['.github/workflows/pilot-go-validation.yml']
-
 permissions:
   contents: read
-
 jobs:
-  gke:
+  coverage:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [python, fixtures, cryptobom-oss, cryptobom-enterprise, cryptobom-saas]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           ref: 361431c678442d93d12d0f63805e485d8318b9c0
           persist-credentials: false
-      - name: Disable legacy certificate issuance explicitly in the proposed template
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('deploy/terraform/gcp/main.tf')
-          old=p.read_text()
-          assert old.count('  master_authorized_networks_config {')==1
-          p.write_text(old.replace('  master_authorized_networks_config {','''  master_auth {
-              client_certificate_config {
-                issue_client_certificate = false
-              }
-            }
-
-            master_authorized_networks_config {'''))
-          PY
-          git diff --check
-          git hash-object deploy/terraform/gcp/main.tf
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
-      - name: Check GKE high and critical issues without provisioning resources
+      - uses: actions/setup-python@v6
+        if: matrix.scope == 'python'
+        with:
+          python-version: '3.13'
+      - name: Install the locked Python requirements from binary packages
+        if: matrix.scope == 'python'
+        run: "python -m pip install --only-binary=:all: -r sdk/python/requirements.txt"
+      - name: Check the Python dependency graph
+        if: matrix.scope == 'python'
+        working-directory: sdk/python
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk iac test deploy/terraform/gcp/main.tf --severity-threshold=high
-  modules:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 361431c678442d93d12d0f63805e485d8318b9c0
-          persist-credentials: false
-      - name: Verify the four connector edits before testing
+        run: snyk test --file=requirements.txt
+      - name: Resolve only lockfile metadata for the two intentionally vulnerable test fixtures
+        if: matrix.scope == 'fixtures'
         run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path=Path("internal/connectors/http.go")
-          src=path.read_text()
-          start=src.index('// NewRateLimiter returns')
-          end=src.index('interval := time.Minute',start)
-          src=src[:start]+'''// NewRateLimiter spaces requests evenly. A nonpositive rate disables pacing.
-          // Keep the second argument for API compatibility. Pacing never allows bursts.
-          func NewRateLimiter(perMinute int, _ int) *RateLimiter {
-              if perMinute <= 0 {
-                  return &RateLimiter{}
-              }
-              '''.replace('    ','\t')+src[end:]
-          path.write_text(src.replace('is a context-aware token bucket','is a context-aware request pacer'))
-          path=Path("internal/ibmconnectors/ibmconnectors_test.go")
-          path.write_text(path.read_text().replace("switch {","switch r.URL.Path {").replace("case r.URL.Path == ","case "))
-          for file in ["keyprotect","qradar"]:
-              path=Path("internal/ibmconnectors/"+file+".go")
-              path.write_text(path.read_text().replace("cfg.Options.retryPolicy()", "cfg.retryPolicy()").replace("cfg.Options.client()", "cfg.client()"))
-          PY
-          git add -- internal/connectors/http.go internal/ibmconnectors/ibmconnectors_test.go internal/ibmconnectors/keyprotect.go internal/ibmconnectors/qradar.go
-          test "$(git write-tree)" = a3b9dc2551de999f368687ea175c6888177990f7
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - name: Align Kubernetes modules on the latest stable 0.35 patch and check Gin
-        run: |
-          set -euo pipefail
-          go get k8s.io/api@v0.35 k8s.io/apimachinery@v0.35 k8s.io/apiextensions-apiserver@v0.35 k8s.io/client-go@v0.35 github.com/gin-gonic/gin@v1
-          go mod tidy
-          go mod verify
-          git diff --stat -- go.mod go.sum
-          git diff -- go.mod
-          sha256sum go.mod go.sum > "$RUNNER_TEMP/expected"
-      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
-      - name: Check the changed module graph with Snyk
-        id: audit
-        continue-on-error: true
+          for d in fixtures/vulnerable-node internal/api/shared/testdata/demo-repo; do
+            (cd "$d" && npm install --ignore-scripts --package-lock-only --no-fund --no-audit)
+          done
+      - name: Verify both synthetic fixtures produce findings
+        if: matrix.scope == 'fixtures'
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk test --file=go.mod
-      - name: Exercise tests and build both editions
         run: |
           set -euo pipefail
-          go test -mod=readonly -short -count=1 ./... > "$RUNNER_TEMP/all.log" 2>&1 || { tail -50 "$RUNNER_TEMP/all.log"; exit 1; }
-          grep -c '^ok' "$RUNNER_TEMP/all.log"
-          CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/oss" ./cmd/server/oss/main.go
-          CGO_ENABLED=0 go build -mod=readonly -tags enterprise -o "$RUNNER_TEMP/enterprise" ./cmd/server/enterprise/main.go
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          "$(go env GOPATH)/bin/govulncheck" ./...
-          sha256sum --check "$RUNNER_TEMP/expected"
-          cat "$RUNNER_TEMP/expected"
-          git hash-object go.mod go.sum
-          git add go.mod go.sum
-          git write-tree
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tested-go
-          retention-days: 2
-          path: |
-            go.mod
-            go.sum
-      - name: Require Snyk to pass before approving the update
-        if: steps.audit.outcome != 'success'
-        run: exit 1
+          for d in fixtures/vulnerable-node internal/api/shared/testdata/demo-repo; do
+            status=0
+            (cd "$d" && snyk test --file=package-lock.json --json) > "$RUNNER_TEMP/fixture.json" || status=$?
+            test "$status" = 1
+            jq -e '[.vulnerabilities[] | select(.packageName=="lodash")] | length > 0' "$RUNNER_TEMP/fixture.json"
+            echo "Expected synthetic findings confirmed for $d"
+            jq '[.vulnerabilities[].severity] | group_by(.) | map({severity:.[0],count:length})' "$RUNNER_TEMP/fixture.json"
+          done
+      - name: Render the chart without connecting to a cluster
+        if: startsWith(matrix.scope, 'cryptobom-')
+        env:
+          CHART: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          chart="deploy/helm/$CHART"
+          params=()
+          if [ "$CHART" = cryptobom-enterprise ]; then
+            params+=(--set secrets.create=false --set-string secrets.existingSecret=cryptobom-enterprise-secrets)
+          else
+            helm dependency build "$chart"
+          fi
+          helm lint "$chart" "${params[@]}"
+          helm template "$CHART" "$chart" "${params[@]}" > "$RUNNER_TEMP/rendered.yaml"
+          grep -q '^kind: Deployment' "$RUNNER_TEMP/rendered.yaml"
+      - name: Scan the rendered Kubernetes manifests including chart dependencies
+        if: startsWith(matrix.scope, 'cryptobom-')
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          set -euo pipefail
+          status=0
+          snyk iac test "$RUNNER_TEMP/rendered.yaml" --json > "$RUNNER_TEMP/iac.json" || status=$?
+          python3 - "$RUNNER_TEMP/iac.json" <<'PY'
+          import collections,json,sys
+          report=json.load(open(sys.argv[1]))
+          rows=report if isinstance(report,list) else [report]
+          assert rows and all('infrastructureAsCodeIssues' in r for r in rows)
+          issues=[i for r in rows for i in r['infrastructureAsCodeIssues']]
+          print('Rendered checks',len(rows),'severity counts',dict(collections.Counter(i['severity'] for i in issues)))
+          for item in issues:
+              if item['severity'] in ('critical','high'):
+                  print(item['id'],item['title'])
+          PY
+          exit "$status"
