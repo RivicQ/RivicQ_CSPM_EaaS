@@ -97,6 +97,43 @@ resource "aws_kms_key" "cryptobom_master" {
   }
 }
 
+# CloudTrail and CloudWatch Logs can only use the key when its policy names them.
+resource "aws_kms_key_policy" "cryptobom_master" {
+  key_id = aws_kms_key.cryptobom_master.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AccountAdministration"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AuditTrail"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+      {
+        Sid       = "AuditLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logs.${var.aws_region}.amazonaws.com" }
+        Action    = ["kms:Encrypt*", "kms:Decrypt*", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:Describe*"]
+        Resource  = "*"
+        Condition = {
+          ArnEquals = {
+            "kms:EncryptionContext:aws:logs:arn" = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/${var.project}/${var.environment}/cloudtrail"
+          }
+        }
+      }
+    ]
+  })
+}
+
 resource "aws_kms_alias" "cryptobom_master" {
   name          = "alias/${var.project}-master-${var.environment}"
   target_key_id = aws_kms_key.cryptobom_master.key_id
@@ -182,6 +219,9 @@ resource "aws_s3_bucket_logging" "cryptobom_artifacts" {
 resource "aws_cloudwatch_log_group" "cryptobom_audit" {
   name              = "/${var.project}/${var.environment}/cloudtrail"
   retention_in_days = 365
+  kms_key_id        = aws_kms_key.cryptobom_master.arn
+
+  depends_on = [aws_kms_key_policy.cryptobom_master]
 }
 
 resource "aws_iam_role" "cloudtrail_logs" {

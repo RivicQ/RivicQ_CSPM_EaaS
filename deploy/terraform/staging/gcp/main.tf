@@ -43,6 +43,10 @@ resource "google_sql_database_instance" "cryptobom_staging" {
       value = "warning"
     }
     database_flags {
+      name  = "log_min_duration_statement"
+      value = "-1"
+    }
+    database_flags {
       name  = "log_temp_files"
       value = "0"
     }
