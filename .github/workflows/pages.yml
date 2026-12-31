@@ -1,6 +1,8 @@
 name: Deploy GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,12 +16,15 @@ jobs:
   build-and-deploy:
     name: Build & deploy to gh-pages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.x'
           cache: 'npm'
@@ -31,6 +36,7 @@ jobs:
         env:
           REACT_APP_EDITION: community
           REACT_APP_API_URL: ${{ secrets.REACT_APP_API_URL }}
+          REACT_APP_EAAS_API_URL: ${{ vars.REACT_APP_EAAS_API_URL }}
           REACT_APP_SUPABASE_URL: https://suhoabdijefnsoxveewn.supabase.co
           REACT_APP_SUPABASE_PUBLISHABLE_KEY: sb_publishable_8q50RgRBzXcuvjdaF7qBpg_E0GKHPt4
           REACT_APP_ZOHO_BOOKINGS_URL: ${{ secrets.REACT_APP_ZOHO_BOOKINGS_URL }}
