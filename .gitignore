@@ -120,3 +120,21 @@ __pycache__/
 .venv/
 
 *.egg-info/
+
+# IBM Bob: share only the reviewed project settings, never local state
+.bob/*
+!.bob/mcp.json
+# Files that "bobctl update-model-config" renders; the secret one holds real keys
+model-gateway-config.yaml
+model-gateway-secret.yaml
+
+# Cloud credential files (AWS, Google Cloud, IBM Cloud)
+.aws/
+.config/gcloud/
+*service-account*.json
+*service_account*.json
+application_default_credentials.json
+apikey*.json
+*accessKeys*.csv
+*.p12
+*.pfx

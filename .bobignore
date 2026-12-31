@@ -1,0 +1,17 @@
+# Files IBM Bob must not read or edit. Bob also honors .gitignore.
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.aws/
+.config/gcloud/
+*service-account*.json
+*service_account*.json
+application_default_credentials.json
+apikey*.json
+*accessKeys*.csv
+model-gateway-secret.yaml

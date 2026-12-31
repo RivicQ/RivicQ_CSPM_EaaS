@@ -1,0 +1,91 @@
+# IBM Bob model gateway: AWS Bedrock, Google Vertex AI and IBM watsonx.ai.
+#
+# For SELF-HOSTED Bob only. The online (SaaS) version of Bob does not read this
+# file. Nothing here has been run against a live gateway yet.
+#
+# Apply:  bobctl update-model-config --model-config model-config.yaml --update-secrets
+# Docs:   https://bob.ibm.com/docs/ide/enterprise/on-premises/model-gateway/configuration
+#
+# No secrets belong in this file. "env.NAME" is filled from the variable
+# BOB_SECRET_NAME; see secrets.env.example.
+
+# The gateway ignores x-providers. It only holds the choices used under "models".
+x-providers:
+  # Default. Requests stay on Bedrock's EU regions.
+  bedrock_claude: &bedrock_claude
+    bedrock:
+      model: eu.anthropic.claude-sonnet-5-5
+      region: eu-central-1
+      access_key_id: env.AWS_ACCESS_KEY
+      secret_access_key: env.AWS_SECRET_ACCESS_KEY
+    model_info:
+      exposed: true
+      provider: anthropic
+      family: sonnet
+      version: "5.5"
+      # Kept below the model's own limits (1M in, 128K out) to control cost.
+      max_input_tokens: 200000
+      max_output_tokens: 32000
+      supports_prompt_caching: true
+      supports_vision: true
+      mode: chat
+      bobcoin_factor: 1.0
+
+  # Alternative. "global" does not keep requests inside the EU.
+  vertex_gemini: &vertex_gemini
+    vertex:
+      model: gemini-3.6-flash
+      project: your-gcp-project-id
+      location: global
+      credentials: env.GEMINI_CREDENTIALS # base64 of the service account JSON
+    model_info:
+      exposed: true
+      provider: google
+      family: gemini
+      version: "3.6-flash"
+      max_input_tokens: 200000
+      max_output_tokens: 32000
+      supports_prompt_caching: true
+      supports_vision: true
+      mode: chat
+      bobcoin_factor: 1.0
+
+  # EXPERIMENTAL. Bob has no watsonx.ai section and does not list Granite as a
+  # supported model, so this goes through the generic OpenAI-style provider.
+  # Confirm three things with IBM before using it: the URL for your region, the
+  # provider/family/version values, and whether a long-lived API key is
+  # accepted. IBM Cloud access tokens expire after about an hour, and Bob reads
+  # this value only when the configuration is applied.
+  watsonx_granite: &watsonx_granite
+    openai_compatible:
+      model: granite # the alias you give the model in the watsonx.ai gateway
+      base_url: https://ca-tor.ml.cloud.ibm.com/ml/gateway/v1
+      api_key: env.WATSONX_API_KEY
+    model_info:
+      exposed: true
+      provider: ibm
+      family: granite
+      version: "4"
+      max_input_tokens: 100000
+      max_output_tokens: 8000
+      supports_prompt_caching: false
+      supports_vision: false
+      mode: chat
+      bobcoin_factor: 1.0
+
+# IBM: configure only one core model at a time. To switch cloud, change the one
+# line marked SWITCH to *vertex_gemini or *watsonx_granite and apply again.
+models:
+  - &main
+    <<: *bedrock_claude # SWITCH
+    model_name: premium-ide
+  - <<: *main
+    model_name: security
+  - <<: *main
+    model_name: background
+
+routers:
+  - name: router
+    strategy: static
+    static:
+      default_model: premium-ide
