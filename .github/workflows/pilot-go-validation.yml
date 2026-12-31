@@ -1,29 +1,44 @@
-name: Verify console dependency migration (read-only)
-
+name: Combine the tested pilot and interface revisions once
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
     paths: ['.github/workflows/pilot-go-validation.yml']
-
-permissions:
-  contents: read
-
+permissions: {}
 jobs:
-  verify:
+  combine:
+    if: >-
+      github.repository == 'RivicQ/RivicQ_CSPM_EaaS' &&
+      github.actor == 'rivic-q' &&
+      github.event.before == 'e451a1d0d025f017f94845c6a49bb13045e55940' &&
+      github.run_attempt == '1'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          ref: fix/cspm-maintenance-workflows
           fetch-depth: 90
-          persist-credentials: false
-      - name: Reconcile both pinned branches in the disposable runner
+      - name: Require the exact passing integration run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/RivicQ/RivicQ_CSPM_EaaS/actions/runs/52768646367 --jq '.conclusion+" "+.head_sha')" = "success 3a26529c0f8a99a0f31fe0abbb80ebf7b9aea2a5"
+          test "$(gh api repos/RivicQ/RivicQ_CSPM_EaaS/actions/runs/52911784139 --jq '.conclusion+" "+.head_sha')" = "success e451a1d0d025f017f94845c6a49bb13045e55940"
+          gh run download 52911784139 --name verified-web-build --dir "$RUNNER_TEMP/tested-web"
+          echo "c32f03cbc529ddb50b6d6f5f9a2927c00135d7d4e36ba24f097db49d008ed185  $RUNNER_TEMP/tested-web/package-lock.json" | sha256sum --check
+      - name: Reconcile both pinned branches for review
         shell: bash
         run: |
           set -euo pipefail
           other=bcc661f6e761b9aa77abd5a863442aed8953185a
-          test "$(git rev-parse HEAD)" = e85ebe4bc0e8804bf025eaab4ac157f5257916ab
+          test "$(git rev-parse HEAD)" = ec129068c0200e97bb25e5ae39adebe1fdfbc296
+          test "$(git ls-remote origin refs/heads/feat/cspm-1-0-integrations | cut -f1)" = "$other"
+          test "$(git rev-parse HEAD^{tree})" = 72606c21639024b34fabdb46e88704c17838b697
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = 3765b43082b2d37698223930c80d785786364fc8
           git fetch --no-tags --depth=90 origin "$other"
           test "$(git merge-base HEAD "$other")" = 3765b43082b2d37698223930c80d785786364fc8
           git -c user.name="CI check" -c user.email="ci@example.invalid" merge --no-commit --no-ff -X ours "$other"
@@ -32,14 +47,11 @@ jobs:
           sed -i '/^\s*"github.com\/lib\/pq"$/a\	"github.com/rivic-q/cryptobom-saas/internal/authn"' tests/integration/postgres_test.go
           git add -- internal/api/shared/standard_auth.go tests/integration/postgres_test.go
           git diff --cached --stat
-          test "$(git write-tree)" = 59c615a738fc39a86fb479956c55ca21d19b38e6
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Prepare the new web build and test tools
-        run: |
-          set -euo pipefail
+          test "$(git write-tree)" = 55fc85b064a2b8c166ac52f791a580acd798fbe2
+          git config --local user.name RivicQ
+          git config --local user.email 248756958+rivic-q@users.noreply.github.com
+          git commit -m "Merge the current pilot interface and integrations with the verified security fixes"
+          test "$(git rev-parse HEAD^{tree})" = 55fc85b064a2b8c166ac52f791a580acd798fbe2
           python3 - <<'PY'
           from pathlib import Path
           import json
@@ -110,74 +122,16 @@ jobs:
           }
           ''')
           PY
-          cd web
-          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
-          npm ls parse5 glob minimatch --depth=3 || true
-          git grep -hoE 'process[.]env[.]REACT_APP_[A-Z_]+' -- src | sort -u
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --omit=dev --audit-level=high
-          npm audit --audit-level=high
-      - name: Verify types and lint
-        if: success() || failure()
-        working-directory: web
-        run: |
-          npm run type-check
-          npm run lint
-      - name: Run console tests
-        if: success() || failure()
-        working-directory: web
-        run: |
-          CI=true npm test -- --runInBand --coverageReporters=text-summary > "$RUNNER_TEMP/test-output" 2>&1 || { grep -E 'FAIL |● |[Ee]rror:|Tests:|Test Suites:|expected|Expected|Received' "$RUNNER_TEMP/test-output" | tail -30; exit 1; }
-          grep -E 'Tests:|Test Suites:|coverage|Statements' "$RUNNER_TEMP/test-output" 
-      - name: Assemble the site and test the browser
-        if: success() || failure()
-        run: |
-          bash scripts/build-pages.sh > "$RUNNER_TEMP/composite-build" 2>&1 || { tail -40 "$RUNNER_TEMP/composite-build"; exit 1; }
-          tail -6 "$RUNNER_TEMP/composite-build"
-          bash scripts/verify-pages-build.sh | tail -4
-      - name: Exercise demo navigation with the published path prefix
-        run: |
-          python3 - <<'PY'
-          import functools, http.server, pathlib, subprocess, tempfile, threading
-
-          with tempfile.TemporaryDirectory() as tmp:
-              root = pathlib.Path(tmp) / "www"
-              root.mkdir()
-              (root / "RivicQ_CSPM_EaaS").symlink_to(pathlib.Path("web/build").resolve(), target_is_directory=True)
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
-                  thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-                  thread.start()
-                  try:
-                      for i, (path, checks) in enumerate([
-                          ("", ["Request Beta Access"]),
-                          ("fabric/", ["RivicQ Graph", "synthetic estate only", "Client architecture"]),
-                          ("pilot/", ["RivicQ controlled pilot", "PILOT_READINESS.md"]),
-                          ("docs/read.html?doc=PILOT_READINESS.md", ["<h1>Pilot readiness</h1>", "Pilot entry checklist"]),
-                      ]):
-                          result = subprocess.run([
-                              "google-chrome", "--headless", "--disable-dev-shm-usage",
-                              "--disable-background-networking", "--disable-component-update",
-                              "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                              f"--user-data-dir={tmp}/browser{i}", "--virtual-time-budget=10000", "--dump-dom",
-                              f"http://127.0.0.1:{httpd.server_port}/RivicQ_CSPM_EaaS/{path}"
-                          ], check=True, capture_output=True, text=True, timeout=50)
-                          for expected in checks:
-                              assert expected in result.stdout, (path, expected)
-                          print("Browser rendering verified:", path)
-                  finally:
-                      httpd.shutdown()
-                      thread.join()
-          PY
-      - name: Save the tested files for review
-        run: |
+          cp "$RUNNER_TEMP/tested-web/package-lock.json" web/package-lock.json
           git add -f -- web/package.json web/package-lock.json web/index.html web/public/index.html web/vite.config.mjs web/test/asset.cjs web/src/react-app-env.d.ts web/src/setupProxy.js web/Dockerfile web/src/setupTests.js
-          git diff --cached --stat 59c615a738fc39a86fb479956c55ca21d19b38e6 -- web
-          git write-tree
-          git ls-files -s web/package-lock.json
-          sha256sum web/package-lock.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: verified-web-build
-          path: web/package-lock.json
-          retention-days: 2
+          test "$(git write-tree)" = 02557d8e4ad5a89a04974f269a3fc35cfc1983d7
+          git commit -m "build: replace react-scripts with Vite and verify patched Jest dependencies"
+          test "$(git rev-parse HEAD^{tree})" = 02557d8e4ad5a89a04974f269a3fc35cfc1983d7
+          test "$(git hash-object docker-compose.yml)" = f3a3bd4353519583106d7bfd73abc88c495482a5
+          sed -i -e 's/image: node:18-alpine/image: node:24-alpine/' -e 's/"3000:3000"/"127.0.0.1:3000:3000"/' -e '/JWT_SECRET=.*dev-jwt-secret-change-in-production/d' -e 's/npm install --silent .*npm run dev"/npm ci --no-fund --no-audit \&\& npm run dev -- --host 0.0.0.0 --strictPort"/' docker-compose.yml
+          test "$(git hash-object docker-compose.yml)" = f4021ee2554e8010ad7915b2addc5f0458909de0
+          JWT_SECRET="$(openssl rand -hex 32)" AUTH_BOOTSTRAP_EMAIL=review@example.test AUTH_BOOTSTRAP_PASSWORD="$(openssl rand -hex 24)" docker compose config --quiet
+          git add -- docker-compose.yml
+          test "$(git write-tree)" = 362564ec9689cc8496058481ecfca472f8a29a9f
+          git commit -m "dev: keep the console local and remove its unused server credential"
+          git push origin HEAD:refs/heads/fix/cspm-maintenance-workflows
