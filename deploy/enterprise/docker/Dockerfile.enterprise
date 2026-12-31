@@ -1,6 +1,6 @@
 # Enterprise image for deploy/enterprise/k8s and helm references.
 # Build from repo root: docker build -f deploy/enterprise/docker/Dockerfile.enterprise .
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./
