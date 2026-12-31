@@ -16,5 +16,10 @@
   },
   "devDependencies": {
     "typescript": "^5.6.0"
+  },
+  "overrides": {
+    "convex": {
+      "ws": "^8.23.2"
+    }
   }
 }
