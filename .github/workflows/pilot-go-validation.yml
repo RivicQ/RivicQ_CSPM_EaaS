@@ -48,6 +48,7 @@ jobs:
           deps=pkg["dependencies"]
           dev=pkg["devDependencies"]
           del deps["react-scripts"]
+          pkg["overrides"].update({"parse5":"^8.1.1","glob@>=9":"^14.0.6","minimatch@>=7":"^11.0.8"})
           for k in list(deps):
            if k.startswith(("@testing-library/","@types/")) or k=="typescript":
             dev[k]=deps.pop(k)
@@ -111,7 +112,7 @@ jobs:
           PY
           cd web
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
-          npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=high || test "$?" -eq 1
+          npm ls parse5 glob minimatch --depth=3 || true
           git grep -hoE 'process[.]env[.]REACT_APP_[A-Z_]+' -- src | sort -u
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --omit=dev --audit-level=high
@@ -132,7 +133,8 @@ jobs:
         if: success() || failure()
         run: |
           bash scripts/build-pages.sh > "$RUNNER_TEMP/composite-build" 2>&1 || { tail -40 "$RUNNER_TEMP/composite-build"; exit 1; }
-          tail -6 "$RUNNER_TEMP/composite-build" 
+          tail -6 "$RUNNER_TEMP/composite-build"
+          bash scripts/verify-pages-build.sh | tail -4
       - name: Exercise demo navigation with the published path prefix
         run: |
           python3 - <<'PY'
@@ -169,9 +171,10 @@ jobs:
           PY
       - name: Save the tested files for review
         run: |
-          git add -- web/package.json web/package-lock.json web/index.html web/public/index.html web/vite.config.mjs web/test/asset.cjs web/src/react-app-env.d.ts web/src/setupProxy.js web/Dockerfile web/src/setupTests.js
+          git add -f -- web/package.json web/package-lock.json web/index.html web/public/index.html web/vite.config.mjs web/test/asset.cjs web/src/react-app-env.d.ts web/src/setupProxy.js web/Dockerfile web/src/setupTests.js
           git diff --cached --stat 59c615a738fc39a86fb479956c55ca21d19b38e6 -- web
           git write-tree
+          git ls-files -s web/package-lock.json
           sha256sum web/package-lock.json
       - uses: actions/upload-artifact@v4
         with:
