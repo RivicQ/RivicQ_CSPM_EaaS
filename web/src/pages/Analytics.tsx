@@ -84,21 +84,21 @@ const Analytics: React.FC = () => {
   const byCategory = summary.by_category;
   const categoryData = Object.entries(byCategory).map(([name, value]) => ({ name, assets: value }));
 
-  const trendRaw = insightsData?.posture_trend ?? insightsData?.trend ?? DEMO_POSTURE_TREND;
-  const trendData = (Array.isArray(trendRaw) ? trendRaw : DEMO_POSTURE_TREND).map((p: any) => ({
+  const trendRaw = insightsData?.posture_trend ?? insightsData?.trend ?? (isDemo ? DEMO_POSTURE_TREND : []);
+  const trendData = (Array.isArray(trendRaw) ? trendRaw : []).map((p: any) => ({
     label: p.label ?? p.name,
     score: p.score ?? p.value ?? 0,
   }));
 
   const insights = insightsData?.insights?.length
     ? insightsData.insights.map((i: any, idx: number) => ({
-        ...DEMO_ANALYTICS_INSIGHTS[idx % DEMO_ANALYTICS_INSIGHTS.length],
+        ...(isDemo ? DEMO_ANALYTICS_INSIGHTS[idx % DEMO_ANALYTICS_INSIGHTS.length] : {}),
         ...i,
-        description: i.description ?? DEMO_ANALYTICS_INSIGHTS[idx % DEMO_ANALYTICS_INSIGHTS.length]?.description,
+        description: i.description ?? (isDemo ? DEMO_ANALYTICS_INSIGHTS[idx % DEMO_ANALYTICS_INSIGHTS.length]?.description : undefined),
       }))
-    : DEMO_ANALYTICS_INSIGHTS;
+    : isDemo ? DEMO_ANALYTICS_INSIGHTS : [];
 
-  const reports = reportsData?.reports?.length ? reportsData.reports : DEMO_REPORTS;
+  const reports = reportsData?.reports?.length ? reportsData.reports : isDemo ? DEMO_REPORTS : [];
   const complianceScore = summary.compliance_score;
   const pqcPct = summary.total_assets
     ? `${Math.round((summary.quantum_safe_count / summary.total_assets) * 100)}%`
@@ -187,12 +187,15 @@ const Analytics: React.FC = () => {
 
       <TabPanel value={tab} index={1}>
         <DashboardPanel title="Posture Trend" subtitle="7-day security posture score movement" delay={0}>
-          <PostureTrendChart data={trendData} height={320} baseline={80} />
+          {trendData.length ? <PostureTrendChart data={trendData} height={320} baseline={80} /> : <EmptyState title="No trend yet" description="Trends appear once this workspace has scan history." />}
         </DashboardPanel>
       </TabPanel>
 
       <TabPanel value={tab} index={2}>
         <Grid container spacing={2}>
+          {insights.length === 0 && (
+            <Grid item xs={12}><EmptyState title="No insights yet" description="Insights appear after scans complete in this workspace." /></Grid>
+          )}
           {insights.map((insight: any, idx: number) => (
             <Grid item xs={12} md={6} key={idx}>
               <Box sx={{ p: 2.5, borderRadius: `${designSystem.radius.lg}px`, border: 1, borderColor: 'divider', height: '100%', bgcolor: 'action.hover' }}>

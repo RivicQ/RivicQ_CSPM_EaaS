@@ -25,6 +25,9 @@ services:
     envVars:
       - key: CRYPTOBOM_ENV
         value: production
+      # One console page makes about ten API calls, so 100/min is too tight.
+      - key: CRYPTOBOM_RATE_LIMIT
+        value: "600"
       - key: DEMO_MODE
         value: "false"
       # Read-only token for repository scans; Render prompts for it.

@@ -22,7 +22,7 @@ import type { SimulatedFinding } from '../data/enterprise/types';
 const CSPM: React.FC = () => {
   const navigate = useNavigate();
   const { isDemo } = useAuth();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['cspm-overview'],
     queryFn: () => cspmService.getOverview().then((r) => r.data),
     refetchInterval: 30_000,
@@ -43,6 +43,20 @@ const CSPM: React.FC = () => {
             </Grid>
           ))}
         </Grid>
+      </PageFrame>
+    );
+  }
+
+  const enterpriseOnly = [402, 403, 501].includes((error as { response?: { status?: number } } | null)?.response?.status ?? 0);
+  if (!view && enterpriseOnly) {
+    return (
+      <PageFrame eyebrow="Posture" title="Cloud posture" subtitle="Cloud cryptographic posture">
+        <EmptyState
+          icon={<Cloud />}
+          title="Cloud posture is an Enterprise feature"
+          description="Community covers cryptographic inventory and findings from the scans you run."
+          action={{ label: 'Open scanner', onClick: () => navigate('/scanner') }}
+        />
       </PageFrame>
     );
   }

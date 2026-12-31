@@ -4,7 +4,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -154,7 +153,7 @@ func ossConfig() *Config {
 			AiSecurity:           false,
 			HSMConnector:         false,
 			DevSecOpsPipeline:    true,
-			APIRateLimit:         100,
+			APIRateLimit:         rateLimitFromEnv(100),
 		},
 	}
 }
@@ -164,12 +163,7 @@ func ossConfig() *Config {
 // backing configuration/credentials/integrations for that capability exist.
 // Unconfigured capabilities must be reported as unavailable.
 func enterpriseConfig() *Config {
-	rateLimit := 1000
-	if envLimit := os.Getenv("CRYPTOBOM_RATE_LIMIT"); envLimit != "" {
-		if n, err := fmt.Sscanf(envLimit, "%d", &rateLimit); err != nil || n != 1 {
-			rateLimit = 1000
-		}
-	}
+	rateLimit := rateLimitFromEnv(1000)
 	ibmQuantum := strings.TrimSpace(os.Getenv("IBMQ_API_KEY")) != ""
 	awsHSM := strings.TrimSpace(os.Getenv("AWS_CLOUDHSM_CLUSTER_ID")) != "" || strings.TrimSpace(os.Getenv("AWS_CLOUDHSM_ID")) != ""
 	ibmCloud := strings.TrimSpace(os.Getenv("IBM_CLOUD_API_KEY")) != "" || strings.TrimSpace(os.Getenv("IBMCLOUD_API_KEY")) != ""
@@ -269,4 +263,13 @@ func (c *Config) Public() map[string]any {
 			"note":  "BOM layers reflect actual configured capability. QBOM/HBOM/AIBOM/IBOM require licensed, configured integrations.",
 		},
 	}
+}
+
+// rateLimitFromEnv returns CRYPTOBOM_RATE_LIMIT (requests per minute per IP)
+// when it is a valid integer, otherwise the edition default.
+func rateLimitFromEnv(fallback int) int {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CRYPTOBOM_RATE_LIMIT"))); err == nil {
+		return v
+	}
+	return fallback
 }
