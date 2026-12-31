@@ -5,12 +5,15 @@ import PageFrame from '../components/PageFrame';
 import { bomService } from '../services/api';
 import ChecklistPanel from '../components/ops/ChecklistPanel';
 import { SECURITY_CHECKLISTS } from '../data/securityChecklists';
+import { useAuth } from '../context/AuthContext';
 
 const ApiSecurity: React.FC = () => {
+  const { isDemo, backendReachable } = useAuth();
   const { data } = useQuery({
     queryKey: ['api-security'],
     queryFn: () => bomService.getApiSecurity().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: backendReachable && !isDemo,
   });
   const findings = data?.findings ?? [];
   return (

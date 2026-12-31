@@ -7,7 +7,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Container,
   Divider,
   Grid,
   IconButton,
@@ -38,12 +37,9 @@ import { useAuth } from '../context/AuthContext';
 import { useDemoTrail } from '../context/DemoTrailContext';
 import { authService } from '../services/api';
 import { Edition } from '../config/editions';
-import BrandLogo from '../components/BrandLogo';
-import TrademarkNotice from '../components/TrademarkNotice';
+import AuthChrome from '../components/brand/AuthChrome';
 import { proBlueContainedButtonSx } from '../theme/designSystem';
-import NebulaBackdrop from '../components/brand/NebulaBackdrop';
-import ArchifySurface from '../components/brand/ArchifySurface';
-import { ARCHIFY_FONTS, NEBULA, archifyAuraLayersSx, nebulaCardSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
+import { ARCHIFY_FONTS, NEBULA, nebulaCardSx, nebulaPanelSx } from '../theme/nebulaSurfaces';
 import {
   PUBLIC_ENGINE_AUTH_COPY,
   PUBLIC_ENGINE_CHIP_DISCONNECTED,
@@ -243,18 +239,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
       : 'browser authentication (no engine deployed)';
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: NEBULA.ink, color: NEBULA.text, py: { xs: 4, md: 8 }, position: 'relative', overflow: 'hidden' }}>
-      <NebulaBackdrop />
-      <Box aria-hidden sx={archifyAuraLayersSx.radial} />
-      <Box aria-hidden sx={archifyAuraLayersSx.grid} />
-      <Container maxWidth="sm" sx={{ position: 'relative', zIndex: 1 }}>
-        <Box sx={{ mb: 2 }}>
-          <ArchifySurface placement="rail" variant="public" />
-        </Box>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
-          <BrandLogo dark />
-          <Chip label={`${editionLabel} workspace`} variant="outlined" sx={{ fontWeight: 600, borderColor: 'rgba(255,255,255,0.22)', color: NEBULA.muted }} />
-        </Box>
+    <AuthChrome
+      headerExtra={
+        <Chip label={`${editionLabel} workspace`} variant="outlined" sx={{ fontWeight: 600, borderColor: NEBULA.lineHi, color: NEBULA.muted }} />
+      }
+    >
         <Typography sx={{ fontSize: 12, letterSpacing: '0.16em', textTransform: 'uppercase', color: NEBULA.faint }}>
           {mode === 'register' ? 'Create workspace' : 'Cryptographic security'}
         </Typography>
@@ -688,7 +677,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
                           <a href={`${process.env.PUBLIC_URL || ''}/docs/PRIVACY.md`} style={{ color: 'inherit' }}>privacy notice</a>.
                           Authentication is handled by {providerName}.
                         </Typography>
-                        <TrademarkNotice compact sx={{ textAlign: 'center', mx: 'auto' }} />
                       </Stack>
                     </form>
                     )}
@@ -698,8 +686,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
             </Card>
           </Grid>
         </Grid>
-      </Container>
-    </Box>
+    </AuthChrome>
   );
 };
 

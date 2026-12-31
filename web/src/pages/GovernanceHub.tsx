@@ -9,12 +9,13 @@ import { useAuth } from '../context/AuthContext';
 import ChecklistPanel from '../components/ops/ChecklistPanel';
 
 const GovernanceHub: React.FC = () => {
-  const { edition } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
   const paid = isPaidEdition(edition);
   const { data } = useQuery({
     queryKey: ['governance'],
     queryFn: () => bomService.getGovernance().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: backendReachable && !isDemo,
   });
   const rows = data?.controls?.length ? data.controls : GOVERNANCE_CONTROLS.map((c) => ({
     framework: c.framework, control: c.control, bom: c.bom, status: c.community || paid ? 'mapped' : 'locked', pack: paid,

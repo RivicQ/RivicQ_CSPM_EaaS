@@ -1,14 +1,16 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box, Button, Container, Link, Stack, Typography,
 } from '@mui/material';
-import { ArrowForward, ContentCopy } from '@mui/icons-material';
+import { ArrowBack, ArrowForward, ContentCopy } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import { useDemoTrail } from '../context/DemoTrailContext';
 import BrandLogo from '../components/BrandLogo';
+import SiteFooter from '../components/brand/SiteFooter';
 import { LoadingButton } from '../components/ui';
 import { DEMO_TRAIL_STEPS } from '../demo/trail';
+import { useThemeMode } from '../theme/ThemeContext';
 import { NEBULA } from '../theme/nebulaSurfaces';
 
 const FONT_TITLE = '"Space Grotesk", Inter, system-ui, sans-serif';
@@ -18,6 +20,7 @@ const DemoWelcome: React.FC = () => {
   const navigate = useNavigate();
   const { demoLogin, isAuthenticated, isDemo, backendReachable } = useAuth();
   const { start, skip } = useDemoTrail();
+  const { mode } = useThemeMode();
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const [copied, setCopied] = React.useState(false);
@@ -63,8 +66,8 @@ const DemoWelcome: React.FC = () => {
     <Box sx={{ minHeight: '100vh', bgcolor: NEBULA.ink, color: NEBULA.text }}>
       <Container maxWidth="md" sx={{ py: { xs: 4, md: 6 } }}>
         <Stack spacing={2.5}>
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <BrandLogo dark />
+          <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap flexWrap="wrap">
+            <BrandLogo dark={mode === 'dark'} />
             <Box
               sx={{
                 px: 0.75,
@@ -80,6 +83,16 @@ const DemoWelcome: React.FC = () => {
             >
               Community demo
             </Box>
+            <Box sx={{ flexGrow: 1 }} />
+            <Button
+              component={RouterLink}
+              to="/"
+              size="small"
+              startIcon={<ArrowBack />}
+              sx={{ color: NEBULA.muted, textTransform: 'none' }}
+            >
+              Back to site
+            </Button>
           </Stack>
 
           <Box>
@@ -217,6 +230,7 @@ const DemoWelcome: React.FC = () => {
           </Box>
         </Stack>
       </Container>
+      <SiteFooter />
     </Box>
   );
 };

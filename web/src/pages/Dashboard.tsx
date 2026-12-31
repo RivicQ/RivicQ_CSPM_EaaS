@@ -66,7 +66,8 @@ const ChartTooltipContent: React.FC<any> = ({ active, payload, label }) => {
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { edition, isDemo } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
+  const canQueryLiveApi = backendReachable && !isDemo;
   const [timeRange, setTimeRange] = React.useState('7d');
   const [trendActiveIndex, setTrendActiveIndex] = React.useState<number | null>(null);
   const [selectedProvider, setSelectedProvider] = React.useState<string | null>(null);
@@ -87,44 +88,49 @@ const Dashboard: React.FC = () => {
     queryKey: ['dashboard-summary'],
     queryFn: () => inventoryService.getInventorySummary().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: cspmOverview } = useQuery({
     queryKey: ['dashboard-cspm'],
     queryFn: () => postureService.getOverview().then((r) => r.data),
     retry: 1,
-    enabled: isPaidEdition(edition),
+    enabled: canQueryLiveApi && isPaidEdition(edition),
   });
 
   const { data: assetsData } = useQuery({
     queryKey: ['dashboard-assets'],
     queryFn: () => inventoryService.getAssets().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: resourcesSummary } = useQuery({
     queryKey: ['dashboard-resources'],
     queryFn: () => cloudService.getResourcesSummary().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: securityEvents } = useQuery({
     queryKey: ['dashboard-events'],
     queryFn: () => securityService.getEvents().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: complianceDash } = useQuery({
     queryKey: ['dashboard-compliance'],
     queryFn: () => complianceService.getAllDashboards().then((r) => r.data),
     retry: 1,
-    enabled: isPaidEdition(edition),
+    enabled: canQueryLiveApi && isPaidEdition(edition),
   });
 
   const { data: analyticsInsights } = useQuery({
     queryKey: ['dashboard-analytics'],
     queryFn: () => analyticsService.getInsights().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: benchmarkData } = useQuery({
@@ -132,6 +138,7 @@ const Dashboard: React.FC = () => {
     queryFn: () => benchmarkService.getSummary().then((r) => r.data),
     retry: 1,
     refetchInterval: 60_000,
+    enabled: canQueryLiveApi,
   });
 
   const assets = React.useMemo(() => {

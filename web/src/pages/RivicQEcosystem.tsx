@@ -27,6 +27,7 @@ import { tokens } from '../theme/tokens';
 import designSystem from '../theme/designSystem';
 import { publishedPriorityContacts, mailto } from '../data/contacts';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 interface EcosystemTool {
   id: string;
@@ -59,12 +60,18 @@ const STATUS_COLORS: Record<string, string> = {
 
 const RivicQEcosystem: React.FC = () => {
   const navigate = useNavigate();
+  const { isDemo, backendReachable } = useAuth();
   const [tools, setTools] = useState<EcosystemTool[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    if (isDemo || !backendReachable) {
+      setTools(TOOLS_DATA);
+      setLoading(false);
+      return;
+    }
     const load = async () => {
       try {
         const resp = await ecosystemService.getTools();
@@ -75,7 +82,7 @@ const RivicQEcosystem: React.FC = () => {
       setLoading(false);
     };
     load();
-  }, []);
+  }, [isDemo, backendReachable]);
 
   const filtered = tools.filter((t) => {
     if (category !== 'all' && t.category !== category) return false;

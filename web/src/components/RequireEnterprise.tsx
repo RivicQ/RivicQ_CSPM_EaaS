@@ -17,7 +17,7 @@ const RequireEnterprise: React.FC<{ children: React.ReactElement; layers?: boole
           <CardContent sx={{ p: { xs: 3, md: 4 } }}>
             <Stack spacing={2} alignItems="flex-start">
               <Lock sx={{ fontSize: 42, color: 'primary.main' }} />
-              <Typography variant="h4" fontWeight={800} sx={{ color: '#fff' }}>
+              <Typography component="h1" variant="h4" fontWeight={800} sx={{ color: '#fff' }}>
                 Enterprise layer locked
               </Typography>
               <Typography variant="body1" sx={{ color: '#d1d5db' }}>

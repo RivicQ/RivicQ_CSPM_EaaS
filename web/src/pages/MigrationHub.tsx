@@ -10,12 +10,14 @@ import { isPaidEdition } from '../config/editions';
 import { NEBULA } from '../theme/nebulaSurfaces';
 
 const MigrationHub: React.FC = () => {
-  const { edition, isDemo } = useAuth();
+  const { edition, isDemo, backendReachable } = useAuth();
   const paid = isPaidEdition(edition);
+  const canQueryLiveApi = backendReachable && !isDemo;
   const { data: unified } = useQuery({
     queryKey: ['bom-unified-mig'],
     queryFn: () => bomService.getUnified().then((r) => r.data).catch(() => null),
     retry: 0,
+    enabled: canQueryLiveApi,
   });
   const { data: intel } = useQuery({
     queryKey: ['latest-intel-mig'],
@@ -26,6 +28,7 @@ const MigrationHub: React.FC = () => {
       return cbomService.getScanIntelligence(id).then((r) => r.data).catch(() => null);
     },
     retry: 0,
+    enabled: canQueryLiveApi,
   });
   const rows = intel?.pqc_readiness?.migration || [];
   const qbomLocked = !paid;

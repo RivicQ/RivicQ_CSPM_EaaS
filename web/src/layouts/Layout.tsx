@@ -189,19 +189,23 @@ const Layout: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const canQueryLiveApi = backendReachable && !isDemo;
   const { data: findingsPayload } = useQuery({
     queryKey: ['ops-findings'],
     queryFn: () => cbomService.getScanFindings().then((r) => r.data).catch(() => null),
+    enabled: canQueryLiveApi,
     staleTime: 30_000,
   });
   const { data: scansPayload } = useQuery({
     queryKey: ['cbom-scans'],
     queryFn: () => cbomService.listScans().then((r) => r.data).catch(() => null),
+    enabled: canQueryLiveApi,
     staleTime: 15_000,
   });
   const { data: assetsPayload } = useQuery({
     queryKey: ['ops-assets-index'],
     queryFn: () => inventoryService.getAssets().then((r) => r.data).catch(() => null),
+    enabled: canQueryLiveApi,
     staleTime: 30_000,
   });
 
