@@ -1,6 +1,6 @@
 # Canonical enterprise Dockerfile (enterprise build tag/target, fail-closed runtime contract).
 # Build from repo root: docker build -f deploy/docker/Dockerfile.enterprise .
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./

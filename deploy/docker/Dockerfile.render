@@ -4,7 +4,7 @@
 # migration container: the OSS server runs in-process migrations when the
 # database is reachable (internal/database). The server also honors the
 # 12-factor $PORT that platforms inject (internal/server/server.go).
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./
