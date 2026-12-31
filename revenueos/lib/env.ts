@@ -1,7 +1,8 @@
 export type StripeMode = "test" | "live";
 
 const STAFF_ROLES = ["SUPER_ADMIN", "FOUNDER", "FINANCE_ADMIN", "SALES_ADMIN", "SALES_USER"] as const;
-const INSECURE_JWT_SECRET = "revenueos-local-development-secret-not-for-production";
+// Published example values must never sign a real session.
+const PLACEHOLDER = /^replace-with-|not-for-production$/;
 
 export function isProduction() {
   return process.env.NODE_ENV === "production";
@@ -22,10 +23,7 @@ export function getAppUrl() {
 export function getSessionSecret() {
   const secret = process.env.JWT_SECRET;
   if (secret && secret.length >= 32) return secret;
-  if (isDeployedEnvironment()) {
-    throw new Error("JWT_SECRET must be at least 32 characters in deployed environments");
-  }
-  return INSECURE_JWT_SECRET;
+  throw new Error("JWT_SECRET must be at least 32 characters. Set it in revenueos/.env (see .env.example)");
 }
 
 export function assertSecureRuntimeConfig() {
@@ -33,8 +31,8 @@ export function assertSecureRuntimeConfig() {
   if (!secret || secret.length < 32) {
     throw new Error("JWT_SECRET must be at least 32 characters in deployed environments");
   }
-  if (secret === INSECURE_JWT_SECRET) {
-    throw new Error("JWT_SECRET must not use the development fallback in deployed environments");
+  if (PLACEHOLDER.test(secret)) {
+    throw new Error("JWT_SECRET must not be an example value in deployed environments");
   }
 }
 

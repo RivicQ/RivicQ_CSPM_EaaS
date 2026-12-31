@@ -208,6 +208,10 @@ func GitHubRepoListHandler(logger *logrus.Logger) gin.HandlerFunc {
 		org := c.DefaultQuery("org", "")
 		url := "https://api.github.com/user/repos?per_page=100&sort=updated&type=all"
 		if org != "" {
+			if !repoPartRe.MatchString(org) || strings.Trim(org, ".") == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid organization name"})
+				return
+			}
 			url = fmt.Sprintf("https://api.github.com/orgs/%s/repos?per_page=100&sort=updated", org)
 		}
 

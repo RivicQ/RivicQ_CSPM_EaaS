@@ -1,10 +1,10 @@
 export type OpsPersona = 'ciso' | 'analyst' | 'engineer';
 
-const KEY = 'rivicq.ops.persona';
+const STORAGE_ITEM = 'rivicq.ops.persona';
 
 export function loadPersona(): OpsPersona {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = localStorage.getItem(STORAGE_ITEM);
     if (v === 'ciso' || v === 'analyst' || v === 'engineer') return v;
   } catch {
     /* ignore */
@@ -14,7 +14,7 @@ export function loadPersona(): OpsPersona {
 
 export function persistPersona(p: OpsPersona) {
   try {
-    localStorage.setItem(KEY, p);
+    localStorage.setItem(STORAGE_ITEM, p);
   } catch {
     /* ignore */
   }

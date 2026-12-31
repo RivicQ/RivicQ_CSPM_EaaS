@@ -762,6 +762,12 @@ func (h *InventoryHandler) ImportSBOM(c *gin.Context) {
 			wd, _ := os.Getwd()
 			absPath = filepath.Join(wd, scanPath)
 		}
+		absPath = filepath.Clean(absPath)
+		// Same allow-list as every other local scan (RIVICQ_SCAN_LOCAL_PATH_ROOTS).
+		if err := discovery.PolicyFromEnv().ValidateTarget(absPath); err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		var err error
 		sbomResult, err = discovery.ScanDirectoryForSBOM(absPath)
 		if err != nil {
