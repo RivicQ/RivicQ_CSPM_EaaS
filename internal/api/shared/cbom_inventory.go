@@ -184,7 +184,7 @@ func SummaryFromCBOMScans(assets []gin.H) gin.H {
 	}
 
 	total := len(assets)
-	compliance := 74
+	compliance := 0
 	if total > 0 {
 		compliance = int(float64(quantumSafe) / float64(total) * 100)
 	}
