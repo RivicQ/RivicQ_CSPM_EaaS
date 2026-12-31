@@ -23,6 +23,13 @@ services:
     autoDeploy: true
     healthCheckPath: /readyz
     envVars:
+      - key: CRYPTOBOM_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "false"
+      # Read-only token for repository scans; Render prompts for it.
+      - key: GITHUB_TOKEN
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: AUTH_BOOTSTRAP_EMAIL
