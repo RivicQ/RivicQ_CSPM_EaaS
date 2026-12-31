@@ -42,11 +42,11 @@ echo "==> SPA fallback (404.html)"
 cp web/build/index.html web/build/404.html
 
 echo "==> Direct SPA route entries (HTTP 200 on GitHub Pages deep links)"
-for route in pricing beta request-demo contact maps dashboard login register demo enterprise \
-  product product/cspm cbom pqc security ibm; do
+while IFS= read -r route; do
+  case "$route" in ''|'#'*) continue ;; esac
   mkdir -p "web/build/${route}"
   cp web/build/index.html "web/build/${route}/index.html"
-done
+done < scripts/spa-routes.txt
 
 echo "==> Building RivicQ Graph (fabric/)"
 ( cd fabric && npm ci --no-audit --no-fund --prefer-offline && npm run build )

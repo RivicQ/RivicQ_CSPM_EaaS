@@ -153,6 +153,22 @@ else
 fi
 
 require_grep "RivicQ_CSPM_EaaS" "index.html" "SPA uses the GitHub Pages base path"
+
+ROUTE_COUNT=0
+while IFS= read -r route; do
+  case "$route" in ''|'#'*) continue ;; esac
+  ROUTE_COUNT=$((ROUTE_COUNT + 1))
+  if [[ -s "$BUILD_DIR/$route/index.html" ]] && cmp -s "$BUILD_DIR/index.html" "$BUILD_DIR/$route/index.html"; then
+    ok "direct SPA entry: $route"
+  else
+    bad "missing or divergent direct SPA entry: $route/index.html"
+  fi
+done < "$ROOT/scripts/spa-routes.txt"
+if (( ROUTE_COUNT > 0 )); then
+  ok "SPA route manifest loaded ($ROUTE_COUNT static routes)"
+else
+  bad "SPA route manifest is empty"
+fi
 require_grep 'src="assets/marked[.]umd[.]js"' "docs/read.html" "docs reader uses the bundled parser"
 require_grep 'src="assets/purify[.]min[.]js"' "docs/read.html" "docs reader uses the bundled sanitizer"
 require_grep "PILOT_READINESS.md" "docs/read.html" "docs reader allows pilot readiness"
