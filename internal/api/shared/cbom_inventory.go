@@ -63,6 +63,9 @@ func scanJobToGin(job *discovery.ScanJob) gin.H {
 	if job.Error != "" {
 		item["error"] = job.Error
 	}
+	if job.Result != nil && len(job.Result.Errors) > 0 {
+		item["warnings"] = job.Result.Errors
+	}
 	return item
 }
 

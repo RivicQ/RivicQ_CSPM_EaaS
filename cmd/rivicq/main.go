@@ -288,17 +288,6 @@ func splitCLIArgs(args []string) (flags []string, positional []string) {
 }
 
 func walkRepo(root string, includeFixtures bool) ([]shared.RepoFile, error) {
-	skipDir := map[string]bool{
-		".git": true, "node_modules": true, "vendor": true,
-		"dist": true, "coverage": true, "bin": true,
-		"reports": true, ".terraform": true, ".next": true,
-		".venv": true, "venv": true, "site-packages": true, "__pycache__": true,
-	}
-	if !includeFixtures {
-		skipDir["testdata"] = true
-		skipDir["fixtures"] = true
-		skipDir["datasets"] = true
-	}
 	var out []shared.RepoFile
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -307,53 +296,27 @@ func walkRepo(root string, includeFixtures bool) ([]shared.RepoFile, error) {
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		if info.IsDir() {
-			base := info.Name()
-			if skipDir[base] || rel == "web/build" || (!includeFixtures && strings.Contains(rel, "/testdata/")) {
+			if rel != "." && !shared.RepoDirIncluded(info.Name(), includeFixtures) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if info.Size() > 512*1024 {
+		if rel == "." {
+			rel = info.Name()
+		}
+		if !info.Mode().IsRegular() || info.Size() > shared.MaxRepoFileBytes || !shared.RepoPathIncluded(rel, includeFixtures) {
 			return nil
 		}
-		name := strings.ToLower(info.Name())
-		if strings.HasSuffix(name, "_test.go") {
-			return nil
-		}
-		// Scanner implementations speak weak crypto on purpose (probe clients / detectors).
-		switch name {
-		case "tls_scanner.go", "ssh_scanner.go", "http_scanner.go", "github_content_scan.go":
-			return nil
-		}
-		// Detection catalogs list algorithm names (incl. 3DES/RC4) as data, not usage.
-		if rel == "internal/cryptoscan/detect.go" || rel == "internal/intelligence/pqc_class.go" {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(path))
-		keep := map[string]bool{
-			".go": true, ".js": true, ".ts": true, ".py": true, ".java": true, ".rs": true,
-			".rb": true, ".php": true, ".tf": true, ".yml": true, ".yaml": true, ".json": true,
-			".mod": true, ".sum": true, ".toml": true, ".lock": true, ".env": true,
-			".pem": true, ".crt": true, ".conf": true, ".xml": true, ".gradle": true,
-		}
-		if name == "dockerfile" || name == "makefile" || name == "go.mod" || name == "package.json" || name == "requirements.txt" {
-			keep[ext] = true
-		}
-		if !keep[ext] && name != "dockerfile" && name != "makefile" {
-			return nil
+		if len(out) >= shared.MaxRepoFiles {
+			fmt.Fprintf(os.Stderr, "rivicq: warning: only the first %d files were scanned\n", len(out))
+			return filepath.SkipAll
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return nil
 		}
 		out = append(out, shared.RepoFile{Path: rel, Content: string(b)})
-		if len(out) >= 400 {
-			return fmt.Errorf("file cap")
-		}
 		return nil
 	})
-	if err != nil && !strings.Contains(err.Error(), "file cap") {
-		return out, err
-	}
-	return out, nil
+	return out, err
 }

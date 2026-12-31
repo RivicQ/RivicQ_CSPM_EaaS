@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,8 +32,15 @@ func (s *TLSScanner) Scan(ctx context.Context, target Target) ([]Finding, error)
 	var findings []Finding
 	now := time.Now()
 
+	// Shared hosts choose the certificate by name, so send it (never for an IP).
+	serverName := target.Host
+	if isIPHost(serverName) {
+		serverName = ""
+	}
+
 	//nolint:gosec // intentionally connecting to potentially weak TLS for scanning purposes
 	cfg := &tls.Config{
+		ServerName:         serverName,
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS10,
 		CipherSuites: []uint16{
@@ -44,6 +52,12 @@ func (s *TLSScanner) Scan(ctx context.Context, target Target) ([]Finding, error)
 			tls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
 			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
 			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
 			tls.TLS_AES_128_GCM_SHA256,
 			tls.TLS_AES_256_GCM_SHA384,
 			tls.TLS_CHACHA20_POLY1305_SHA256,
@@ -52,21 +66,10 @@ func (s *TLSScanner) Scan(ctx context.Context, target Target) ([]Finding, error)
 
 	addr := fmt.Sprintf("%s:%d", target.Host, target.Port)
 
-	// Resolve and validate under the policy, then pin: the TLS handshake runs
-	// against the address that was checked, not a fresh DNS answer.
-	raw, err := s.effectivePolicy().DialContext(ctx, "tcp", addr)
+	state, err := s.handshake(ctx, addr, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("connect %s: %w", addr, err)
+		return nil, err
 	}
-
-	tlsConn := tls.Client(raw, cfg)
-	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		_ = raw.Close()
-		return nil, fmt.Errorf("tls handshake %s: %w", addr, err)
-	}
-	defer func() { _ = tlsConn.Close() }()
-
-	state := tlsConn.ConnectionState()
 
 	// Check TLS version
 	versionFindings := s.checkTLSVersion(target, state, now)
@@ -76,6 +79,32 @@ func (s *TLSScanner) Scan(ctx context.Context, target Target) ([]Finding, error)
 	cipherFindings := s.checkCipherSuite(target, state, now)
 	findings = append(findings, cipherFindings...)
 
+	// The first handshake only shows what the server prefers. Ask again for the
+	// old versions and broken ciphers it may still accept.
+	for _, version := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {
+		if state.Version <= version {
+			continue
+		}
+		legacy := cfg.Clone()
+		legacy.MinVersion, legacy.MaxVersion = version, version
+		if old, err := s.handshake(ctx, addr, legacy); err == nil {
+			findings = append(findings, s.checkTLSVersion(target, old, now)...)
+		}
+	}
+	for _, suites := range [][]uint16{
+		{tls.TLS_RSA_WITH_RC4_128_SHA, tls.TLS_ECDHE_RSA_WITH_RC4_128_SHA, tls.TLS_ECDHE_ECDSA_WITH_RC4_128_SHA},
+		{tls.TLS_RSA_WITH_3DES_EDE_CBC_SHA, tls.TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA},
+	} {
+		if slices.Contains(suites, state.CipherSuite) {
+			continue
+		}
+		weak := cfg.Clone()
+		weak.MaxVersion, weak.CipherSuites = tls.VersionTLS12, suites
+		if old, err := s.handshake(ctx, addr, weak); err == nil {
+			findings = append(findings, s.checkCipherSuite(target, old, now)...)
+		}
+	}
+
 	// Check certificates
 	if len(state.PeerCertificates) > 0 {
 		certFindings := s.checkCertificate(target, state.PeerCertificates[0], now)
@@ -83,6 +112,24 @@ func (s *TLSScanner) Scan(ctx context.Context, target Target) ([]Finding, error)
 	}
 
 	return findings, nil
+}
+
+// handshake opens one connection and returns what was negotiated. The address is
+// resolved and validated under the policy, then pinned: the handshake runs
+// against the address that was checked, not a fresh DNS answer.
+func (s *TLSScanner) handshake(ctx context.Context, addr string, cfg *tls.Config) (tls.ConnectionState, error) {
+	raw, err := s.effectivePolicy().DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return tls.ConnectionState{}, fmt.Errorf("connect %s: %w", addr, err)
+	}
+	defer func() { _ = raw.Close() }()
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	conn := tls.Client(raw, cfg)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		return tls.ConnectionState{}, fmt.Errorf("tls handshake %s: %w", addr, err)
+	}
+	return conn.ConnectionState(), nil
 }
 
 func (s *TLSScanner) checkTLSVersion(target Target, state tls.ConnectionState, now time.Time) []Finding {
@@ -266,6 +313,27 @@ func (s *TLSScanner) checkCertificate(target Target, cert *x509.Certificate, now
 				BSIRef:      "BSI TR-02102-1, Section 3.5",
 				DORARef:     "DORA Art. 9(4)(b)",
 				EIDASRef:    "eIDAS 2.0 Annex IV",
+				QuantumSafe: false,
+				ScannedAt:   now,
+			})
+		default:
+			findings = append(findings, Finding{
+				ID:          uuid.New().String(),
+				TargetID:    target.ID,
+				TargetLabel: target.Label,
+				Host:        target.Host,
+				Port:        target.Port,
+				Protocol:    "tls",
+				FindingType: "TLS_CERT_ALGORITHM",
+				Title:       fmt.Sprintf("TLS certificate uses RSA-%d", bits),
+				Description: "RSA certificate key recorded for CBOM and Qiskit scoring. It meets current classical minima and remains Shor-vulnerable.",
+				Evidence:    fmt.Sprintf("Certificate public key: RSA-%d", bits),
+				Severity:    SeverityInfo,
+				Algorithm:   "RSA",
+				KeyLength:   bits,
+				Remediation: "No immediate action. Include this key in the post-quantum migration plan.",
+				BSIRef:      "BSI TR-02102-1, Section 3.5",
+				DORARef:     "DORA Art. 9(2)",
 				QuantumSafe: false,
 				ScannedAt:   now,
 			})

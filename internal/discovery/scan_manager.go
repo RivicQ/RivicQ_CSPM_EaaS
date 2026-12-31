@@ -348,7 +348,8 @@ func buildTargets(target, scanType string) []Target {
 	includeHTTP := website || !strings.EqualFold(scanType, "quick")
 
 	tlsPort := port
-	if website && scheme == "http" && port == 80 {
+	if _, typed := hostAndPort(target); port == 80 && (typed == 0 || scheme == "http" && strings.HasPrefix(rawLower, "http://")) {
+		// Port 80 here means plain HTTP or no port given, so TLS is on 443.
 		tlsPort = 443
 	}
 
