@@ -128,7 +128,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           DIFF_TRUNCATED: ${{ steps.diff.outputs.truncated }}
         run: |
-          python3 scripts/bob_ci.py comment "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/comment.md"
+          python3 scripts/bob_ci.py comment < "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/comment.md"
           echo "reviewed=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

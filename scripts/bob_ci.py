@@ -2,7 +2,7 @@
 """Helpers for .github/workflows/bob-ci.yml.
 
   bob_ci.py check                     validate the committed IBM Bob settings
-  bob_ci.py comment RESULT OUT        turn `bob run --format json` output into
+  bob_ci.py comment < RESULT > OUT    turn `bob run --format json` output into
                                       a pull request comment
 
 `comment` reads BOB_REVIEW_MARKER, BOB_API_KEY, HEAD_SHA and DIFF_TRUNCATED from
@@ -137,19 +137,19 @@ def main(argv):
         if not errors:
             print("IBM Bob settings are valid.")
         return 1 if errors else 0
-    if len(argv) == 4 and argv[1] == "comment":
+    if argv[1:] == ["comment"]:
         try:
             comment = build_comment(
-                Path(argv[2]).read_text(errors="replace"),
+                sys.stdin.buffer.read().decode("utf-8", "replace"),
                 os.environ.get("BOB_REVIEW_MARKER", ""),
                 os.environ.get("BOB_API_KEY", ""),
                 os.environ.get("HEAD_SHA", ""),
                 os.environ.get("DIFF_TRUNCATED") == "true",
             )
         except ValueError as e:
-            print(f"::error::{e}")
+            print(f"::error::{e}", file=sys.stderr)
             return 1
-        Path(argv[3]).write_text(comment)
+        sys.stdout.buffer.write(comment.encode("utf-8"))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
