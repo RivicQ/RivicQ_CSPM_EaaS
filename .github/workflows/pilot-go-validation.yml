@@ -1,4 +1,4 @@
-name: Verify release branch and four isolated pilot workspaces
+name: Validate the GKE template and patched Go dependencies
 
 on:
   push:
@@ -9,451 +9,39 @@ permissions:
   contents: read
 
 jobs:
-  combined:
+  gke:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           ref: 361431c678442d93d12d0f63805e485d8318b9c0
           persist-credentials: false
-      - name: Require the reviewed source tree
-        run: test "$(git rev-parse HEAD^{tree})" = a9606b7a0bc9cc1f568e417ba7506c3ed32ffe12
-      - name: Verify the four connector edits before testing
+      - name: Disable legacy certificate issuance explicitly in the proposed template
         run: |
-          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          path=Path("internal/connectors/http.go")
-          src=path.read_text()
-          start=src.index('// NewRateLimiter returns')
-          end=src.index('interval := time.Minute',start)
-          src=src[:start]+'''// NewRateLimiter spaces requests evenly. A nonpositive rate disables pacing.
-          // Keep the second argument for API compatibility. Pacing never allows bursts.
-          func NewRateLimiter(perMinute int, _ int) *RateLimiter {
-              if perMinute <= 0 {
-                  return &RateLimiter{}
+          p=Path('deploy/terraform/gcp/main.tf')
+          old=p.read_text()
+          assert old.count('  master_authorized_networks_config {')==1
+          p.write_text(old.replace('  master_authorized_networks_config {','''  master_auth {
+              client_certificate_config {
+                issue_client_certificate = false
               }
-              '''.replace('    ','\t')+src[end:]
-          path.write_text(src.replace('is a context-aware token bucket','is a context-aware request pacer'))
-          path=Path("internal/ibmconnectors/ibmconnectors_test.go")
-          path.write_text(path.read_text().replace("switch {","switch r.URL.Path {").replace("case r.URL.Path == ","case "))
-          for file in ["keyprotect","qradar"]:
-              path=Path("internal/ibmconnectors/"+file+".go")
-              path.write_text(path.read_text().replace("cfg.Options.retryPolicy()", "cfg.retryPolicy()").replace("cfg.Options.client()", "cfg.client()"))
-          PY
-          git add -- internal/connectors/http.go internal/ibmconnectors/ibmconnectors_test.go internal/ibmconnectors/keyprotect.go internal/ibmconnectors/qradar.go
-          test "$(git write-tree)" = a3b9dc2551de999f368687ea175c6888177990f7
-      - name: Verify the merged branch and the tested dependency locks
-        run: |
-          set -euo pipefail
-          test "$(git write-tree)" = a3b9dc2551de999f368687ea175c6888177990f7
-          test "$(git hash-object go.mod)" = 4f63f38e68202cb7cb54e0afb3a9ce77b4dbf963
-          test "$(git hash-object go.sum)" = 21dd892f1731f706ca26ee8d50f23c34a7c3d500
-          sha256sum -c <<'FILES'
-          47871a4ca728df06d3bbd9a64374bd46ab203d35447890bc6e067d19060d2280  fabric/package.json
-          e48a61d74096334a53f797a3e8e4e7c61d4d04e1733126641269ef372546f4e5  fabric/package-lock.json
-          4d76f101b58f404fc64176f71340191bc7ac01f201cfb57301f2ef3b951273eb  integrations/convex/package.json
-          28f50fb826157e8c9c81ba164d363781df1b80ac959871ae19ac21755981e69c  integrations/convex/package-lock.json
-          dc9d3f636c962cefe6fa48e9c049b9d1167740f51b70398601e77526b9908ccc  revenueos/package.json
-          aee826202dd27a37ba48d98336755a3ba71ba11bc6b0ca5e0f0bd71f703cfc85  revenueos/package-lock.json
-          c32f03cbc529ddb50b6d6f5f9a2927c00135d7d4e36ba24f097db49d008ed185  web/package-lock.json
-          FILES
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Check registration and host routing
-        run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import vm from 'node:vm';
-          import { buildTenantSafeOrganizationName } from './revenueos/lib/registration.ts';
-          const samples = [undefined, '', '!', '---Acme--Corp---', 'a'.repeat(40), 'Béta💡'];
-          const expected = ['owner','tenant','tenant','acme-corp','a'.repeat(32),'b-ta'];
-          samples.forEach((s,i) => assert.equal(buildTenantSafeOrganizationName(s,'owner@example.test').slice(0,-9), expected[i]));
-          assert.equal(buildTenantSafeOrganizationName('-'.repeat(200000)+'A'+'-'.repeat(200000),'owner@example.test').slice(0,-9),'a');
-          const js = fs.readFileSync('marketing/js/main.js','utf8');
-          for (const [hostname,pathname,port,expected] of [
-            ['rivicq.github.io','/RivicQ_CSPM_EaaS/marketing/','','/RivicQ_CSPM_EaaS'],
-            ['github.io.example.test','/repo/','','/platform'],
-            ['notgithub.io','/repo/','','/platform'],
-            ['localhost','/','5500','http://localhost:3000/platform'],
-            ['rivicq.example.test','/','','/platform']
-          ]) {
-            const el = { dataset: { platformPath: '' } };
-            vm.runInNewContext(js, { window: { location: { hostname,pathname,port } }, document: {
-              getElementById: () => null, querySelectorAll: s => s === '[data-platform-link]' ? [el] : []
-            } });
-            assert.equal(el.href, expected);
-          }
-          console.log('Registration and marketing routing regression checks passed.');
-          JS
-      - name: Verify the assembled static site and sanitizer assets
-        env:
-          REACT_APP_EDITION: community
-          REACT_APP_API_URL: ''
-          GENERATE_SOURCEMAP: 'false'
-        run: |
-          bash scripts/build-pages.sh
-          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
-          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
-      - name: Verify documentation sanitization in a local headless browser
-        run: |
-          python3 - <<'PY'
-          import functools
-          import http.server
-          import pathlib
-          import re
-          import shutil
-          import subprocess
-          import tempfile
-          import threading
-
-          # Exercise both libraries from the assembled site with synthetic Markdown.
-          # Limit the local server to a disposable copy of the test documents.
-          with tempfile.TemporaryDirectory() as work:
-              root = pathlib.Path(work) / "site"
-              root.mkdir()
-              (root / "assets").mkdir()
-              built = pathlib.Path("web/build/docs")
-              html = (built / "read.html").read_text(encoding="utf-8")
-              html = re.sub(r'<link\b[^>]*>', '', html, flags=re.I|re.S)
-              html = re.sub(r'<script\s+src="[^"]+"\s+defer></script>', '', html)
-              assert 'src="assets/marked.umd.js"' in html
-              assert 'src="assets/purify.min.js"' in html
-              assert not re.search(r'<script[^>]*src="(?:https?:)?//', html)
-              (root / "read.html").write_text(html)
-              for name in ("purify.min.js", "marked.umd.js"):
-                  shutil.copy(built / "assets" / name, root / "assets" / name)
-              (root / "CLIENT_ARCHITECTURE.md").write_text(
-                  '## SAFE_MARKER\n\n[Pilot](PILOT_READINESS.md)\n\n'
-                  '<span onclick="void(0)">Text</span><script>void(0)</script>'
-                  '<a href="javascript:void(0)">Unsafe link</a>'
-              )
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-                  thread = threading.Thread(target=server.serve_forever, daemon=True)
-                  thread.start()
-                  origin = f"http://127.0.0.1:{server.server_port}"
-
-                  def render(query="", profile="profile"):
-                      result = subprocess.run(
-                          ["google-chrome", "--headless",
-                           "--disable-dev-shm-usage", "--disable-background-networking",
-                           "--virtual-time-budget=6000", "--dump-dom",
-                           f"--user-data-dir={root.parent / profile}",
-                           f"{origin}/read.html{query}"],
-                          capture_output=True, text=True, check=True, timeout=45)
-                      match = re.search(r'<article\b[^>]*id="doc-body"[^>]*>(.*?)</article>',
-                                        result.stdout, re.S)
-                      assert match, "Expected documentation article"
-                      return match.group(1)
-
-                  try:
-                      article = render()
-                      assert "<h2>SAFE_MARKER</h2>" in article, article
-                      assert 'href="read.html?doc=PILOT_READINESS.md"' in article, article
-                      assert "onclick=" not in article and "<script" not in article, article
-                      assert "javascript:" not in article, article
-                      rejected = render("?doc=not-published.md", "reject-profile")
-                      assert "not on the published Pages set" in rejected, rejected
-                      (root / "assets/purify.min.js").unlink()
-                      failed_closed = render("", "missing-profile")
-                      assert "Could not load" in failed_closed and "SAFE_MARKER" not in failed_closed, failed_closed
-                  finally:
-                      server.shutdown()
-                      thread.join()
-          print("Documentation sanitization, allowlist and fail-closed checks passed.")
-          PY
-      - name: Exercise demo navigation with the published path prefix
-        run: |
-          python3 - <<'PY'
-          import functools, http.server, pathlib, subprocess, tempfile, threading
-
-          with tempfile.TemporaryDirectory() as tmp:
-              root = pathlib.Path(tmp) / "www"
-              root.mkdir()
-              (root / "RivicQ_CSPM_EaaS").symlink_to(pathlib.Path("web/build").resolve(), target_is_directory=True)
-              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
-              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
-                  thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-                  thread.start()
-                  try:
-                      for i, (path, checks) in enumerate([
-                          ("", ["Request Beta Access"]),
-                          ("fabric/", ["RivicQ Graph", "synthetic estate only", "Client architecture"]),
-                          ("pilot/", ["RivicQ controlled pilot", "PILOT_READINESS.md"]),
-                          ("docs/read.html?doc=PILOT_READINESS.md", ["<h1>Pilot readiness</h1>", "Pilot entry checklist"]),
-                      ]):
-                          result = subprocess.run([
-                              "google-chrome", "--headless", "--disable-dev-shm-usage",
-                              "--disable-background-networking", "--disable-component-update",
-                              "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                              f"--user-data-dir={tmp}/browser{i}", "--virtual-time-budget=10000", "--dump-dom",
-                              f"http://127.0.0.1:{httpd.server_port}/RivicQ_CSPM_EaaS/{path}"
-                          ], check=True, capture_output=True, text=True, timeout=50)
-                          for expected in checks:
-                              assert expected in result.stdout, (path, expected)
-                          print("Browser rendering verified:", path)
-                  finally:
-                      httpd.shutdown()
-                      thread.join()
-          PY
-      - name: Test the registration module with the project suite
-        working-directory: revenueos
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
-        run: |
-          npm ci --no-audit --no-fund
-          npm run db:generate
-          npm run typecheck
-          npm run lint
-          npm test
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Build both deployment binaries without publishing
-        env:
-          CGO_ENABLED: '0'
-          GOOS: linux
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/cryptobom-oss" ./cmd/server/oss/main.go
-          go build -mod=readonly -tags enterprise -o "$RUNNER_TEMP/cryptobom-enterprise" ./cmd/server/enterprise/main.go
-      - name: P1 and P3 - verify policy, evidence paths, CycloneDX and CLI exit codes
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/rivicq" ./cmd/rivicq
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --include-fixtures --fail-on BLOCK --format json > "$RUNNER_TEMP/pilot-cbom.json" || status=$?
-          test "$status" -eq 1
-          python3 - "$RUNNER_TEMP/pilot-cbom.json" <<'PY'
-          import json, pathlib, sys
-          report = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          assert report["gate"]["decision"] == "BLOCK" and report["gate"]["failed"]
-          assert any(pathlib.Path(f.get("location", "")).name == "weak.go" for f in report["findings"])
-          bom = report["cyclonedx"]
-          assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
-          assert any(c["type"] == "cryptographic-asset" for c in bom["components"])
-          print("Policy BLOCK, evidence paths and CycloneDX crypto assets verified.")
-          PY
-          status=0
-          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --fail-on BOGUS || status=$?
-          test "$status" -eq 2
-      - name: P2 and P4 - check classification and tenant isolation
-        run: |
-          set -eo pipefail
-          require_test() {
-            go test -mod=readonly -count=1 -v -run "^$2$" "$1" | tee "$RUNNER_TEMP/$2.log"
-            grep -Fq -- "--- PASS: $2 (" "$RUNNER_TEMP/$2.log"
-          }
-          require_test ./internal/intelligence TestEvaluatePolicyAllowsRSA2048WithoutBlock
-          require_test ./tests TestScanReportIsTenantScoped
-      - name: P5 - verify the static report for a synthetic firmware file
-        run: |
-          fixture=fixtures/partners/infineon/classical-mcu/firmware.bin
-          "$RUNNER_TEMP/rivicq" firmware scan "$fixture" --format json --fail-on NONE > "$RUNNER_TEMP/firmware.json"
-          python3 - "$fixture" "$RUNNER_TEMP/firmware.json" <<'PY'
-          import hashlib, json, pathlib, sys
-          artifact = pathlib.Path(sys.argv[1])
-          reports = json.loads(pathlib.Path(sys.argv[2]).read_text())
-          assert len(reports) == 1
-          report = reports[0]
-          assert report["file_name"] == artifact.name
-          assert report["size_bytes"] == artifact.stat().st_size
-          assert report["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
-          assert report["cbom"], "Expected static inventory for the synthetic fixture"
-          print("Static firmware report verified against the fixture.")
-          PY
-      - name: P6 - require the core server to refuse production startup without a database
-        run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/pilot-server" ./cmd/server
-          cd "$RUNNER_TEMP"
-          status=0
-          env -i PATH="$PATH" HOME="$HOME" CRYPTOBOM_ENV=production \
-            AUTH_BOOTSTRAP_EMAIL=pilot-check@example.test AUTH_BOOTSTRAP_PASSWORD="Safe-$(openssl rand -hex 18)-Z4!" JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
-          test "$status" -eq 1
-          grep -Fq 'refusing to start without a database in production' startup.log
-      - name: Review imported package advisories and fail for reachable findings
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          "$(go env GOPATH)/bin/govulncheck" -show verbose ./...
-      - name: Verify final Go package graph
-        run: |
-          go mod verify
-          go test -short -mod=readonly -count=1 ./...
-          "$(go env GOPATH)/bin/govulncheck" -scan package ./...
-      - name: Validate authentication, migration and tenant behavior in a disposable database
-        shell: bash
-        run: |
-          set -euo pipefail
-          unset DATABASE_URL RIVICQ_TEST_DATABASE_URL
-          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$POSTGRES_PASSWORD"
-          db=$(docker run -d --rm -e POSTGRES_PASSWORD -e POSTGRES_DB=rivicq_integration \
-            -p 127.0.0.1::5432 postgres:15-alpine)
-          trap 'docker rm -f "$db" >/dev/null 2>&1 || true' EXIT
-          port=$(docker port "$db" 5432/tcp | cut -d: -f2)
-          [[ "$port" =~ ^[0-9]+$ ]]
-          for _ in {1..60}; do
-            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration >/dev/null; then break; fi
-            sleep 1
-          done
-          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -d rivicq_integration
-          export RIVICQ_TEST_DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/rivicq_integration?sslmode=disable"
-          unset POSTGRES_PASSWORD
-          go test -count=1 -mod=readonly ./internal/auth ./internal/authn
-          test ! -e tests/integration/pilot_four_test.go
-          cat > tests/integration/pilot_four_test.go <<'FOUR'
-          //go:build integration
-
-          package integration
-
-          import (
-           "fmt"
-           "testing"
-           "github.com/rivic-q/cryptobom-saas/internal/database"
-          )
-
-          // TestFourWorkspaceBoundaries uses only a disposable database and synthetic tenants.
-          func TestFourWorkspaceBoundaries(t *testing.T) {
-           db:=openTestDB(t)
-           resetSchema(t,db)
-           if err:=database.ApplyMigrations(db,quietLogger(),database.CoreMigrations());err!=nil {t.Fatal(err)}
-           q:=database.NewQueries(db)
-           ids:=map[string]string{}
-           for i:=1;i<=4;i++ {
-            tenant:=fmt.Sprintf("review-%d",i)
-            id:=fmt.Sprintf("10000000-0000-4000-8000-%012d",i)
-            ids[tenant]=id
-            if _,err:=db.Exec("INSERT INTO tenants (id,name,domain) VALUES ($1,$2,$3)",tenant,tenant,tenant+".example.test");err!=nil {t.Fatal(err)}
-            if _,err:=db.Exec("INSERT INTO cbom_reports (id,tenant_id,name,version,cyclonedx_bom,status) VALUES ($1,$2,$3,'1','{}'::jsonb,'completed')",id,tenant,"pilot report");err!=nil {t.Fatal(err)}
-           }
-           pairs:=0
-           for owner,id:=range ids {
-            mine,err:=q.GetCBOMReport(owner,id)
-            if err!=nil || mine==nil || mine.ID!=id || mine.TenantID!=owner {t.Fatalf("own record %s: %v",owner,err)}
-            for viewer:=range ids {
-             if viewer==owner {continue}
-             if _,err:=q.GetCBOMReport(viewer,id);err==nil||!isNotFound(err){t.Fatalf("%s can distinguish a report from %s: %v",viewer,owner,err)}
-             foreign:=*mine
-             foreign.Name="unexpected edit"
-             foreign.TenantID=viewer
-             if err:=q.UpdateCBOMReport(viewer,&foreign);err==nil {t.Fatal("foreign update succeeded")}
-             if err:=q.DeleteCBOMReport(viewer,id);err==nil {t.Fatal("foreign deletion succeeded")}
-             pairs++
             }
-           }
-           for owner,id:=range ids {
-            list,err:=q.ListCBOMReports(owner,50,0)
-            if err!=nil||len(list)!=1||list[0].TenantID!=owner||list[0].ID!=id||list[0].Name!="pilot report"{t.Fatalf("incorrect final state for %s: %v",owner,err)}
-           }
-           if pairs!=12 {t.Fatalf("expected 12 cross-workspace comparisons, saw %d",pairs)}
-           t.Log("4 workspaces and 12 directed cross-workspace read, update and delete checks passed")
-          }
-          FOUR
-          gofmt -w tests/integration/pilot_four_test.go
-          go test -count=1 -mod=readonly -tags=integration -v -skip '^Test(ServersHealthy|PilotPostgresAccountLifecycle)$' ./tests/integration | tee "$RUNNER_TEMP/migrations.log"
-          for name in TestFourWorkspaceBoundaries TestScratchDatabaseGuard TestMigrationsApplyToEmptyDatabase TestMigrationsAreIdempotent TestMigrationRollbackOnFailure TestLegacySchemaUpgradeBackfillsTenantOwnership TestTenantIsolationOnQueries TestForeignKeyRejectsUnknownTenant; do
-            grep -Fq -- "--- PASS: $name (" "$RUNNER_TEMP/migrations.log"
-          done
-          go test -count=1 -mod=readonly -tags=integration -v -run '^TestPilotPostgresAccountLifecycle$' ./tests/integration | tee "$RUNNER_TEMP/accounts.log"
-          grep -Fq -- '--- PASS: TestPilotPostgresAccountLifecycle (' "$RUNNER_TEMP/accounts.log"
 
-          # No dump or row content is retained on the runner or published as an artifact.
-          docker exec "$db" createdb -U postgres rivicq_restore_test
-          docker exec "$db" pg_dump -U postgres -Fc -d rivicq_integration | \
-            docker exec -i "$db" pg_restore -U postgres --exit-on-error --no-owner --no-acl -d rivicq_restore_test
-          query() {
-            docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -At -d "$1" -c "$2"
-          }
-          for table in schema_migrations tenants users auth_sessions auth_tokens; do
-            rows=$(query rivicq_integration "SELECT count(*) FROM public.$table")
-            test "$rows" -gt 0
-            sql="SELECT row_to_json(t) FROM public.$table t ORDER BY row_to_json(t)::text"
-            before=$(query rivicq_integration "$sql" | sha256sum)
-            after=$(query rivicq_restore_test "$sql" | sha256sum)
-            test "$before" = "$after"
-            echo "Verified restore of $table ($rows rows)"
-          done
-          test "$(query rivicq_restore_test "SELECT count(*) FROM users WHERE tenant_id='pilot-fixture' AND mfa_enabled AND role='viewer'")" = 1
-          echo "Disposable PostgreSQL restore and identity checks passed."
-  console:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 361431c678442d93d12d0f63805e485d8318b9c0
-          persist-credentials: false
-      - name: Require the reviewed source tree
-        run: test "$(git rev-parse HEAD^{tree})" = a9606b7a0bc9cc1f568e417ba7506c3ed32ffe12
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '20.x'
-          package-manager-cache: false
-      - name: Validate the committed console
-        working-directory: web
-        env:
-          GENERATE_SOURCEMAP: 'false'
-          REACT_APP_EDITION: community
-        run: |
-          npm ci --no-fund --no-audit --ignore-scripts
-          npm run type-check
-          npm run lint
-          CI=true npm test -- --runInBand
-          npm run build
-  review:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 361431c678442d93d12d0f63805e485d8318b9c0
-          persist-credentials: false
-      - name: Require the reviewed source tree
-        run: test "$(git rev-parse HEAD^{tree})" = a9606b7a0bc9cc1f568e417ba7506c3ed32ffe12
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Separate deployment and development dependencies and fail on high or critical alerts
-        shell: bash
-        run: |
-          set -euo pipefail
-          failed=0
-          for dir in web revenueos fabric integrations/convex; do
-            for scope in full runtime; do
-              flags=()
-              if [ "$scope" = runtime ]; then flags+=(--omit=dev); fi
-              result=$(mktemp)
-              status=0
-              (cd "$dir" && npm audit --package-lock-only --ignore-scripts --json "${flags[@]}") > "$result" || status=$?
-              if [ "$status" -gt 1 ]; then exit "$status"; fi
-              python3 - "$result" "$dir" "$scope" <<'PY' || failed=1
-          import sys,json
-          with open(sys.argv[1]) as f:
-              report=json.load(f)
-          assert "error" not in report and report["auditReportVersion"] == 2
-          counts=report["metadata"]["vulnerabilities"]
-          print(sys.argv[2],sys.argv[3], counts)
-          for pkg,item in sorted(report['vulnerabilities'].items()):
-              if item['severity'] in ('critical','high'):
-                  fix=item['fixAvailable']
-                  print(pkg,item['severity'],'direct' if item['isDirect'] else 'transitive',fix)
-          if counts['critical'] or counts['high']:
-              sys.exit(1)
+            master_authorized_networks_config {'''))
           PY
-              rm -f "$result"
-            done
-          done
-          exit "$failed"
-
-  connector-lint:
+          git diff --check
+          git hash-object deploy/terraform/gcp/main.tf
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Check GKE high and critical issues without provisioning resources
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk iac test deploy/terraform/gcp/main.tf --severity-threshold=high
+  modules:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -487,12 +75,43 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Require formatted and passing connector packages
+      - name: Align Kubernetes modules on the latest stable 0.35 patch and check Gin
         run: |
-          test -z "$(gofmt -l internal/connectors/http.go internal/ibmconnectors/ibmconnectors_test.go internal/ibmconnectors/keyprotect.go internal/ibmconnectors/qradar.go)"
-          go test -count=1 -mod=readonly ./internal/connectors ./internal/ibmconnectors
-      - uses: golangci/golangci-lint-action@v8
+          set -euo pipefail
+          go get k8s.io/api@v0.35 k8s.io/apimachinery@v0.35 k8s.io/apiextensions-apiserver@v0.35 k8s.io/client-go@v0.35 github.com/gin-gonic/gin@v1
+          go mod tidy
+          go mod verify
+          git diff --stat -- go.mod go.sum
+          git diff -- go.mod
+          sha256sum go.mod go.sum > "$RUNNER_TEMP/expected"
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Check the changed module graph with Snyk
+        id: audit
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk test --file=go.mod
+      - name: Exercise tests and build both editions
+        run: |
+          set -euo pipefail
+          go test -mod=readonly -short -count=1 ./... > "$RUNNER_TEMP/all.log" 2>&1 || { tail -50 "$RUNNER_TEMP/all.log"; exit 1; }
+          grep -c '^ok' "$RUNNER_TEMP/all.log"
+          CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/oss" ./cmd/server/oss/main.go
+          CGO_ENABLED=0 go build -mod=readonly -tags enterprise -o "$RUNNER_TEMP/enterprise" ./cmd/server/enterprise/main.go
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+          sha256sum --check "$RUNNER_TEMP/expected"
+          cat "$RUNNER_TEMP/expected"
+          git hash-object go.mod go.sum
+          git add go.mod go.sum
+          git write-tree
+      - uses: actions/upload-artifact@v4
         with:
-          version: v2.4.0
-          install-mode: goinstall
-          args: --timeout=5m ./...
+          name: tested-go
+          retention-days: 2
+          path: |
+            go.mod
+            go.sum
+      - name: Require Snyk to pass before approving the update
+        if: steps.audit.outcome != 'success'
+        run: exit 1
