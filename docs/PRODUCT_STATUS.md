@@ -149,4 +149,7 @@ These routes are unauthenticated marketing pages on the same nebula chrome as Ho
 | `/ibm` | IBM Partner Plus readiness (no IBM APIs) |
 | `/contact` | Five public desks |
 | `/fabric` | RivicQ Graph labeled demo (formerly NEXUS / FABRIC) |
+| `/modules`, `/modules/<known-id>` | Enterprise security-module catalog and known module pages; all 18 configured module ids have direct static entries in `scripts/spa-routes.txt` (arbitrary unknown ids use the SPA 404 fallback) |
+
+Static Pages direct entries are generated from `scripts/spa-routes.txt` (73 routes). In a client demo session (`rivicq.demo=1`), live console queries are disabled and shown data is labelled synthetic/local; the CBOM scan demo runs in the browser via the demo adapter.
 
