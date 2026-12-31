@@ -80,21 +80,20 @@ services:
       - cryptobom-net
 
   web:
-    image: node:18-alpine
+    image: node:24-alpine
     container_name: cryptobom-web
     working_dir: /app/web
     volumes:
       - ./web:/app/web
       - cryptobom-web-node-modules:/app/web/node_modules
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - NODE_ENV=development
       # REACT_APP_API_URL is used by the browser, not the container.
       # Keep this as localhost:<host-port> so the browser can reach the API.
       - REACT_APP_API_URL=http://localhost:8080/api/v1
-      - JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-in-production-min-32-chars}
-    command: sh -c "npm install --silent && npm run dev"
+    command: sh -c "npm ci --no-fund --no-audit && npm run dev -- --host 0.0.0.0 --strictPort"
     networks:
       - cryptobom-net
     depends_on:
