@@ -33,7 +33,7 @@ func fakeGitHub(t *testing.T, files map[string]string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/repos/o/r":
-			_ = json.NewEncoder(w).Encode(map[string]string{"default_branch": "main"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"default_branch": "main", "full_name": "o/r"})
 		case r.URL.Path == "/repos/o/r/commits/main":
 			_ = json.NewEncoder(w).Encode(map[string]string{"sha": "abc123"})
 		case strings.HasPrefix(r.URL.Path, "/repos/o/r/tarball/"):

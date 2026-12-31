@@ -588,6 +588,12 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 	if err != nil {
 		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: err.Error(), ScannedAt: time.Now().UTC().Format(time.RFC3339)}
 	}
+	// Continue with the name GitHub returns: it is canonical after a rename, and
+	// it is not the caller's text.
+	fullName, _ := meta["full_name"].(string)
+	if owner, name, ok = splitRepo(fullName); !ok {
+		return GHScanResult{ScanID: uuid.New().String(), Repo: repo, Status: "failed", Error: "GitHub returned no repository name", ScannedAt: time.Now().UTC().Format(time.RFC3339)}
+	}
 	branch, _ := meta["default_branch"].(string)
 	if branch == "" {
 		branch = "main"
@@ -629,7 +635,7 @@ func splitRepo(repo string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
-func githubGET(ctx context.Context, client *http.Client, token, url string) (map[string]interface{}, error) {
+func githubDo(ctx context.Context, client *http.Client, token, url string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -637,7 +643,11 @@ func githubGET(ctx context.Context, client *http.Client, token, url string) (map
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	resp, err := client.Do(req)
+	return client.Do(req)
+}
+
+func githubGET(ctx context.Context, client *http.Client, token, url string) (map[string]interface{}, error) {
+	resp, err := githubDo(ctx, client, token, url)
 	if err != nil {
 		return nil, err
 	}
@@ -657,13 +667,7 @@ func githubGET(ctx context.Context, client *http.Client, token, url string) (map
 // files worth analysing. truncated is true when a limit stopped it early.
 func githubRepoFiles(ctx context.Context, token, owner, name, ref string, includeFixtures bool) (files []RepoFile, truncated bool, err error) {
 	archiveURL := fmt.Sprintf("%s/repos/%s/%s/tarball/%s", githubAPIBase(), owner, name, ref)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, archiveURL, nil)
-	if err != nil {
-		return nil, false, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
+	resp, err := githubDo(ctx, &http.Client{Timeout: 2 * time.Minute}, token, archiveURL)
 	if err != nil {
 		return nil, false, err
 	}
