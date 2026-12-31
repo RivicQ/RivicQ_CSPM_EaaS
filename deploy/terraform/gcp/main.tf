@@ -236,6 +236,11 @@ resource "google_container_cluster" "cryptobom" {
 
   lifecycle {
     prevent_destroy = true
+
+    precondition {
+      condition     = var.gke_private_endpoint || length(var.authorized_networks) > 0
+      error_message = "A public GKE endpoint needs at least one range in authorized_networks."
+    }
   }
 }
 

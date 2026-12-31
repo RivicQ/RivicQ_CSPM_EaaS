@@ -215,6 +215,40 @@ resource "aws_s3_bucket_logging" "cryptobom_artifacts" {
   target_prefix = "${var.project}-artifacts-${var.environment}/"
 }
 
+resource "aws_s3_bucket_policy" "cloudtrail_delivery" {
+  bucket = aws_s3_bucket.cryptobom_artifacts.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "CloudTrailAclCheck"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = aws_s3_bucket.cryptobom_artifacts.arn
+        Condition = { StringEquals = { "aws:SourceArn" = local.audit_trail_arn } }
+      },
+      {
+        Sid       = "CloudTrailWrite"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.cryptobom_artifacts.arn}/cloudtrail/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = local.audit_trail_arn
+            "s3:x-amz-acl"  = "bucket-owner-full-control"
+          }
+        }
+      }
+    ]
+  })
+}
+
+locals {
+  audit_trail_arn = "arn:aws:cloudtrail:${var.aws_region}:${data.aws_caller_identity.current.account_id}:trail/${var.project}-audit-${var.environment}"
+}
+
 # CloudTrail for audit logging
 resource "aws_cloudwatch_log_group" "cryptobom_audit" {
   name              = "/${var.project}/${var.environment}/cloudtrail"
@@ -259,6 +293,8 @@ resource "aws_cloudtrail" "cryptobom_audit" {
   kms_key_id                    = aws_kms_key.cryptobom_master.arn
   cloud_watch_logs_group_arn    = "${aws_cloudwatch_log_group.cryptobom_audit.arn}:*"
   cloud_watch_logs_role_arn     = aws_iam_role.cloudtrail_logs.arn
+
+  depends_on = [aws_s3_bucket_policy.cloudtrail_delivery, aws_kms_key_policy.cryptobom_master]
 
   event_selector {
     read_write_type           = "All"

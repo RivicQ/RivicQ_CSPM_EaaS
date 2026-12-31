@@ -23,8 +23,9 @@ spec:
         command: ["/app/cryptobom-server"]
         ports:
         - containerPort: 8080
-        # DATABASE_URL, AUTH_JWT_SECRET, AUTH_BOOTSTRAP_EMAIL and
-        # AUTH_BOOTSTRAP_PASSWORD; the server refuses to start without them.
+        # Holds DATABASE_URL, AUTH_JWT_SECRET, AUTH_BOOTSTRAP_EMAIL and
+        # AUTH_BOOTSTRAP_PASSWORD. Without DATABASE_URL the server starts in
+        # labelled demo mode and /readyz returns 503.
         envFrom:
         - secretRef:
             name: cryptobom-oss-secrets
@@ -39,6 +40,13 @@ spec:
             port: 8080
           initialDelaySeconds: 30
           periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
           timeoutSeconds: 5
         resources:
           requests:
