@@ -20,7 +20,7 @@ const RequireRole: React.FC<{ role: WorkspaceRole; children: React.ReactElement 
           <CardContent sx={{ p: 4 }}>
             <Stack spacing={2}>
               <Lock color="primary" />
-              <Typography variant="h5" fontWeight={800}>
+              <Typography component="h1" variant="h5" fontWeight={800}>
                 Insufficient role
               </Typography>
               <Typography color="text.secondary">

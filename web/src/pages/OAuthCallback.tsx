@@ -1,6 +1,6 @@
 import React from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { CircularProgress, Typography, Container, Alert } from '@mui/material';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { Alert, Button, CircularProgress, Container, Stack, Typography } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/api';
 import { normalizeEdition } from '../config/editions';
@@ -86,7 +86,18 @@ const OAuthCallback: React.FC = () => {
   if (error) {
     return (
       <AuthChrome>
-        <Alert severity="error" sx={{ ...nebulaPanelSx, borderColor: 'error.main' }}>{error}</Alert>
+        <Stack spacing={2}>
+          <Typography component="h1" variant="h5">Sign-in could not be completed</Typography>
+          <Alert severity="error" sx={{ ...nebulaPanelSx, borderColor: 'error.main' }}>{error}</Alert>
+          <Button
+            component={Link}
+            to="/login"
+            variant="contained"
+            sx={{ alignSelf: 'flex-start', textTransform: 'none' }}
+          >
+            Return to sign in
+          </Button>
+        </Stack>
       </AuthChrome>
     );
   }
@@ -95,7 +106,7 @@ const OAuthCallback: React.FC = () => {
     <AuthChrome>
       <Container maxWidth="sm" sx={{ ...nebulaPanelSx, textAlign: 'center', p: 4 }} disableGutters>
         <CircularProgress size={48} sx={{ mb: 2 }} />
-        <Typography variant="h6">Completing authentication...</Typography>
+        <Typography component="h1" variant="h5">Completing authentication...</Typography>
         <Typography variant="body2" color="text.secondary">
           Redirecting to your workspace
         </Typography>

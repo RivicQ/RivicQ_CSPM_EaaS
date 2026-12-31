@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   analyticsService,
   complianceService,
@@ -23,8 +24,46 @@ function pick<T>(result: PromiseSettledResult<unknown>, fallback?: T): T | undef
   return value?.data ?? fallback;
 }
 
+function buildDemoContext(edition: Edition, page: string): WorkspaceContext {
+  return {
+    scannedAt: new Date().toISOString(),
+    page,
+    edition,
+    demoMode: true,
+    inventory: {
+      totalAssets: DEMO_INVENTORY_SUMMARY.total_assets,
+      complianceScore: DEMO_INVENTORY_SUMMARY.compliance_score,
+      quantumSafeCount: DEMO_INVENTORY_SUMMARY.quantum_safe_count,
+      nonQuantumSafe: DEMO_INVENTORY_SUMMARY.non_quantum_safe,
+      vulnerableAssets: DEMO_INVENTORY_SUMMARY.vulnerable_assets,
+      byCategory: DEMO_INVENTORY_SUMMARY.by_category,
+      byCloudProvider: DEMO_INVENTORY_SUMMARY.by_cloud_provider,
+    },
+    assets: DEMO_ASSETS.slice(0, 12).map((a) => ({
+      id: a.id,
+      name: a.name,
+      risk_level: a.risk_level,
+      quantum_safe: a.quantum_safe,
+      algorithm: a.crypto_algorithm,
+      cloud_provider: a.cloud_provider,
+    })),
+    cloud: {
+      totalResources: 0,
+      byProvider: DEMO_INVENTORY_SUMMARY.by_cloud_provider,
+      securityFindings: { critical: 0, high: 0, medium: 0, low: 0 },
+      scanCoverage: 0,
+      scansToday: 0,
+    },
+    security: {
+      events: DEMO_SCAN_FINDINGS.map((f) => ({ severity: f.severity, message: f.title, title: f.title })),
+      threats: DEMO_ANALYTICS_INSIGHTS,
+    },
+  };
+}
+
 export function useWorkspaceContext(edition: Edition) {
   const location = useLocation();
+  const { isDemo, backendReachable } = useAuth();
   const [context, setContext] = useState<WorkspaceContext | null>(null);
   const [scanning, setScanning] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -33,6 +72,11 @@ export function useWorkspaceContext(edition: Edition) {
     setScanning(true);
     setLastError(null);
     try {
+      // Static/demo sessions must not probe the absent live API on every route.
+      if (isDemo || !backendReachable) {
+        setContext(buildDemoContext(edition, location.pathname));
+        return;
+      }
       const paid = isPaidEdition(edition);
       const [
         summaryRes,
@@ -164,7 +208,7 @@ export function useWorkspaceContext(edition: Edition) {
     } finally {
       setScanning(false);
     }
-  }, [edition, location.pathname]);
+  }, [edition, location.pathname, isDemo, backendReachable]);
 
   useEffect(() => {
     void scan();

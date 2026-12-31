@@ -19,6 +19,7 @@ import { metricValueSx } from '../theme/designSystem';
 import { categoryColor } from '../theme/chartTheme';
 import { tokens } from '../theme/tokens';
 import { normalizeAssets, normalizeSummary } from '../data/workspaceDemo';
+import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_META: Record<string, { color: string; desc: string }> = {
   cryptographic: { color: categoryColor('cryptographic'), desc: 'Keys, certs, TLS, and HSM material' },
@@ -30,6 +31,8 @@ const CATEGORY_META: Record<string, { color: string; desc: string }> = {
 
 const Assets: React.FC = () => {
   const navigate = useNavigate();
+  const { isDemo, backendReachable } = useAuth();
+  const canQueryLiveApi = backendReachable && !isDemo;
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(0);
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
@@ -42,12 +45,14 @@ const Assets: React.FC = () => {
     queryKey: ['assets'],
     queryFn: () => inventoryService.getAssets().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const { data: summaryRaw } = useQuery({
     queryKey: ['assets-summary'],
     queryFn: () => inventoryService.getInventorySummary().then((r) => r.data),
     retry: 1,
+    enabled: canQueryLiveApi,
   });
 
   const assets = useMemo(() => normalizeAssets(data), [data]);

@@ -232,16 +232,16 @@ function configuredAPIOrigin(): string | null {
 }
 
 export const getEditionFromBackend = async (): Promise<{ edition: string; features: Record<string, any>; baseURL: string } | null> => {
-  // Port probing is only valid in local dev (http://localhost). On https
-  // deployments (GitHub Pages, production) plain-http probes are mixed
-  // content and always fail, so use an explicitly configured https API only.
+  // Port probing is only valid in local development (http://localhost with the
+  // dev server). Production static builds on HTTP preview servers must not
+  // probe localhost ports and log expected connection failures.
   const host = window.location.hostname;
   const isLocalHttp =
     window.location.protocol === 'http:' &&
     (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local'));
   const configuredOrigin = configuredAPIOrigin();
 
-  if (!isLocalHttp && configuredOrigin) {
+  if (configuredOrigin) {
     try {
       const resp = await editionClient.get(`${configuredOrigin}/edition`, { timeout: 2000 });
       if (resp.data && resp.data.edition) {
@@ -250,11 +250,11 @@ export const getEditionFromBackend = async (): Promise<{ edition: string; featur
         return { ...resp.data, baseURL: detectedURL };
       }
     } catch {
-      return null;
+      if (!isLocalHttp) return null;
     }
   }
 
-  if (isLocalHttp) {
+  if (isLocalHttp && process.env.NODE_ENV !== 'production') {
     const candidates = [configuredAPIPort(), OSS_PORT, ENTERPRISE_PORT].filter(
       (p): p is number => p !== null
     );

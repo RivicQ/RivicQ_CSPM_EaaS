@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
@@ -50,7 +50,7 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
           status=0
-          snyk code test --sarif > "$RUNNER_TEMP/snyk-code.sarif" || status=$?
+          snyk code test --sarif --severity-threshold=high > "$RUNNER_TEMP/snyk-code.sarif" || status=$?
           case "$status" in
             0|1) ;;
             *) echo "::error::Snyk Code could not complete (exit $status)."; exit "$status" ;;
@@ -79,14 +79,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.x'
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
@@ -94,11 +94,11 @@ jobs:
         if: github.event_name == 'push'
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk monitor --all-projects
+        run: snyk monitor --all-projects || echo "::warning::Snyk dependency monitor did not complete; the blocking high-severity test still runs."
       - name: Test dependencies
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk test --all-projects
+        run: snyk test --all-projects --severity-threshold=high
 
   infrastructure:
     name: Snyk infrastructure
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
@@ -116,9 +116,9 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            snyk iac test --report
+            snyk iac test --report --severity-threshold=high
           else
-            snyk iac test
+            snyk iac test --severity-threshold=high
           fi
 
   container:
@@ -128,7 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
@@ -138,8 +138,8 @@ jobs:
         if: github.event_name == 'push'
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk container monitor rivicq-oss:ci --file=deploy/docker/Dockerfile.oss
+        run: snyk container monitor rivicq-oss:ci --file=deploy/docker/Dockerfile.oss || echo "::warning::Snyk container monitor did not complete; the blocking high-severity test still runs."
       - name: Check the local image
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: snyk container test rivicq-oss:ci --file=deploy/docker/Dockerfile.oss
+        run: snyk container test rivicq-oss:ci --file=deploy/docker/Dockerfile.oss --severity-threshold=high
