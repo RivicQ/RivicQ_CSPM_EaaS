@@ -96,6 +96,12 @@ resource "google_compute_subnetwork" "db_subnet" {
   region        = var.gcp_region
   network       = google_compute_network.cryptobom_vpc.id
 
+  log_config {
+    aggregation_interval = "INTERVAL_10_MIN"
+    flow_sampling        = 0.5
+    metadata             = "INCLUDE_ALL_METADATA"
+  }
+
   lifecycle {
     prevent_destroy = true
   }
@@ -159,7 +165,7 @@ resource "google_container_cluster" "cryptobom" {
 
   private_cluster_config {
     enable_private_nodes    = true
-    enable_private_endpoint = false
+    enable_private_endpoint = var.gke_private_endpoint
     master_ipv4_cidr_block  = var.gke_master_cidr
   }
 
@@ -184,7 +190,13 @@ resource "google_container_cluster" "cryptobom" {
     workload_pool = "${var.gcp_project_id}.svc.id.goog"
   }
 
+  network_policy {
+    enabled  = true
+    provider = "CALICO"
+  }
+
   addons_config {
+    network_policy_config { disabled = false }
     horizontal_pod_autoscaling { disabled = false }
     http_load_balancing { disabled = false }
     gce_persistent_disk_csi_driver_config { enabled = true }
@@ -399,6 +411,7 @@ resource "google_sql_database_instance" "cryptobom_db" {
       ipv4_enabled                                  = false
       private_network                               = google_compute_network.cryptobom_vpc.id
       enable_private_path_for_google_cloud_services = true
+      ssl_mode                                      = "ENCRYPTED_ONLY"
     }
 
     database_flags {
@@ -418,8 +431,21 @@ resource "google_sql_database_instance" "cryptobom_db" {
       value = "on"
     }
     database_flags {
+      # Statement text can hold customer data; Query Insights covers slow queries.
       name  = "log_min_duration_statement"
-      value = "1000"
+      value = "-1"
+    }
+    database_flags {
+      name  = "log_min_messages"
+      value = "warning"
+    }
+    database_flags {
+      name  = "log_temp_files"
+      value = "0"
+    }
+    database_flags {
+      name  = "cloudsql.iam_authentication"
+      value = "on"
     }
     database_flags {
       name  = "ssl_min_protocol_version"
@@ -536,10 +562,11 @@ resource "google_kms_crypto_key" "jwt_signing_key" {
 
 # Quantum-safe key (ML-KEM / pre-provision placeholder)
 resource "google_kms_crypto_key" "pqc_key" {
-  provider = google-beta
-  name     = "cryptobom-pqc-key"
-  key_ring = google_kms_key_ring.cryptobom_keyring.id
-  purpose  = "ENCRYPT_DECRYPT"
+  provider        = google-beta
+  name            = "cryptobom-pqc-key"
+  key_ring        = google_kms_key_ring.cryptobom_keyring.id
+  purpose         = "ENCRYPT_DECRYPT"
+  rotation_period = "7776000s" # 90 days
 
   version_template {
     algorithm        = "GOOGLE_SYMMETRIC_ENCRYPTION"
@@ -557,11 +584,11 @@ resource "google_kms_crypto_key" "pqc_key" {
 # ============================================================
 resource "google_redis_instance" "cryptobom_cache" {
   name           = "cryptobom-cache-${var.environment}"
-  tier           = var.environment == "production" ? "STANDARD_HA" : "BASIC"
+  tier           = "STANDARD_HA"
   memory_size_gb = var.redis_memory_gb
 
   location_id             = "${var.gcp_region}-a"
-  alternative_location_id = var.environment == "production" ? "${var.gcp_region}-b" : null
+  alternative_location_id = "${var.gcp_region}-b"
 
   authorized_network = google_compute_network.cryptobom_vpc.id
 

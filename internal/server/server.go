@@ -80,6 +80,9 @@ func New(opts ...Option) *Server {
 	gin.SetMode(ginMode)
 
 	router := gin.New()
+	// gin's trailing-slash redirect builds its Location from the caller's
+	// X-Forwarded-Prefix header and can point at another host (CVE-2026-160081).
+	router.RedirectTrailingSlash = false
 	router.Use(gin.Recovery())
 	router.Use(gin.Logger())
 

@@ -17,13 +17,49 @@ spec:
       containers:
       - name: cryptobom-oss
         image: rivic-q/cryptobom-oss:latest
+        imagePullPolicy: Always
+        # The image's default command waits for a separate migration container.
+        # The server runs its own migrations, so start it directly.
+        command: ["/app/cryptobom-server"]
         ports:
         - containerPort: 8080
+        # DATABASE_URL, AUTH_JWT_SECRET, AUTH_BOOTSTRAP_EMAIL and
+        # AUTH_BOOTSTRAP_PASSWORD; the server refuses to start without them.
+        envFrom:
+        - secretRef:
+            name: cryptobom-oss-secrets
         env:
         - name: CRYPTOBOM_EDITION
           value: "oss"
         - name: CRYPTOBOM_LOG_LEVEL
           value: "info"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 10001
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

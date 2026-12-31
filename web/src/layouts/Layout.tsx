@@ -300,6 +300,8 @@ const Layout: React.FC = () => {
   ].map((it) => ({ ...it, disabled: !isPaidEdition(edition) }));
 
   const handleNavigation = (path: string) => {
+    // Menu entries are console pages; never follow anything that leaves the console.
+    if (!/^\/(?![/\\])/.test(path)) return;
     navigate(path);
     setDrawerOpen(false);
     setNavQuery('');
