@@ -1,263 +1,293 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
-  Typography,
-  Grid,
   Chip,
-  Button,
+  Grid,
+  IconButton,
   LinearProgress,
+  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  IconButton,
+  Tooltip,
+  Typography,
 } from '@mui/material';
-import {
-  Sync,
-  CheckCircle,
-  Warning,
-  Refresh,
-  QueryStats,
-  Insights,
-  Bolt,
-  Hub,
-  Link,
-  Security,
-  IntegrationInstructions,
-} from '@mui/icons-material';
+import { CheckCircle, Refresh, Sync, Warning } from '@mui/icons-material';
+import PageFrame from '../../components/PageFrame';
 import { cncfService } from '../../services/api';
 
-const TOOLS = [
-  { name: 'Prometheus', type: 'monitoring', icon: <QueryStats /> },
-  { name: 'Grafana', type: 'visualization', icon: <Insights /> },
-  { name: 'ArgoCD', type: 'gitops', icon: <Sync /> },
-  { name: 'Flux', type: 'gitops', icon: <Bolt /> },
-  { name: 'Istio', type: 'service_mesh', icon: <Hub /> },
-  { name: 'Linkerd', type: 'service_mesh', icon: <Link /> },
-  { name: 'Cilium', type: 'networking', icon: <Security /> },
-  { name: 'K3s', type: 'kubernetes', icon: <IntegrationInstructions /> },
-];
+type ToolStatus = 'healthy' | 'unhealthy' | 'pending' | 'unknown';
+
+const normalizeToolStatus = (status?: string): ToolStatus => {
+  const s = (status || '').toLowerCase();
+  if (['healthy', 'active', 'ok', 'up', 'connected', 'running'].includes(s)) return 'healthy';
+  if (['unhealthy', 'error', 'failed', 'down', 'degraded'].includes(s)) return 'unhealthy';
+  if (['pending', 'checking', 'unknown', ''].includes(s)) return 'pending';
+  return 'unknown';
+};
+
+const apiErrorMessage = (error: unknown, fallback: string): string => {
+  const e = error as any;
+  return e?.response?.data?.message || e?.response?.data?.error || e?.message || fallback;
+};
+
+const formatDate = (value?: string | null): string => {
+  if (!value) return 'Never';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleString();
+};
+
+const ToolStatusChip: React.FC<{ status: ToolStatus }> = ({ status }) => {
+  if (status === 'healthy') return <Chip size="small" color="success" icon={<CheckCircle />} label="Healthy" />;
+  if (status === 'unhealthy') return <Chip size="small" color="error" icon={<Warning />} label="Unhealthy" />;
+  if (status === 'pending') return <Chip size="small" variant="outlined" label="Pending" />;
+  return <Chip size="small" variant="outlined" color="warning" label="Unknown" />;
+};
+
+const ObservabilityChip: React.FC<{ value?: string }> = ({ value }) => {
+  const v = (value || 'unconfigured').toLowerCase();
+  if (['enabled', 'configured', 'ok', 'active'].includes(v)) {
+    return <Chip size="small" color="success" icon={<CheckCircle />} label={v} />;
+  }
+  if (['disabled', 'error', 'failed'].includes(v)) {
+    return <Chip size="small" color="error" icon={<Warning />} label={v} />;
+  }
+  return <Chip size="small" variant="outlined" label={v} />;
+};
 
 const CNCF: React.FC = () => {
+  const [tools, setTools] = useState<any[]>([]);
   const [dashboard, setDashboard] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadCNCFData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const loadCNCFData = async () => {
+  const loadCNCFData = useCallback(async () => {
     setLoading(true);
     try {
-      const results = await Promise.all([
+      const [toolsRes, dashboardRes] = await Promise.all([
         cncfService.getTools(),
         cncfService.getCNCFDashboard(),
       ]);
-      setDashboard(results[1].data);
-    } catch (error) {
-      console.error('Failed to load CNCF data:', error);
-      setDashboard({
-        tools_summary: { total: 10, healthy: 9, unhealthy: 1, pending: 0 },
-        by_category: {
-          monitoring: ['Prometheus', 'Grafana'],
-          gitops: ['ArgoCD', 'Flux'],
-          service_mesh: ['Istio', 'Linkerd'],
-          networking: ['Cilium'],
-          kubernetes: ['K3s'],
-        },
-        security: { network_policies: 50, cnps: 25, cilium_agents: 10 },
-        observability: { metrics: 'enabled', tracing: 'enabled', logging: 'enabled' },
-      });
+      setTools(toolsRes.data?.tools || []);
+      setDashboard(dashboardRes.data || null);
+      setError(null);
+    } catch (e) {
+      setTools([]);
+      setDashboard(null);
+      setError(apiErrorMessage(e, 'Unable to load CNCF tool data from the server.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleHealthCheck = async (toolId: string) => {
+  useEffect(() => {
+    loadCNCFData();
+  }, [loadCNCFData]);
+
+  const handleHealthCheck = async (tool: any) => {
+    setCheckingId(tool.id);
     try {
-      await cncfService.checkToolHealth(toolId);
-      loadCNCFData();
-    } catch (error) {
-      console.error('Health check failed:', error);
+      await cncfService.checkToolHealth(tool.id);
+      setNotice({ severity: 'success', message: `${tool.tool_name}: health check requested.` });
+      await loadCNCFData();
+    } catch (e) {
+      setNotice({ severity: 'error', message: apiErrorMessage(e, `${tool.tool_name}: health check failed.`) });
+    } finally {
+      setCheckingId(null);
     }
   };
 
-  const getToolStatus = (toolName: string) => {
-    const healthy = dashboard?.tools_summary?.healthy || 9;
-    return healthy >= 8 ? 'healthy' : 'unhealthy';
-  };
+  const summary = dashboard?.tools_summary || {};
+  const totalTools = summary.total ?? tools.length;
+  const healthy = summary.healthy ?? 0;
+  const unhealthy = summary.unhealthy ?? 0;
+  const pending = summary.pending ?? 0;
+
+  // Category cards are derived from the tools the tenant actually registered;
+  // the API's by_category map is used when present.
+  const categories: Record<string, string[]> = {};
+  Object.entries(dashboard?.by_category || {}).forEach(([category, names]) => {
+    categories[category] = Array.isArray(names) ? (names as string[]) : [];
+  });
+  if (Object.keys(categories).length === 0) {
+    tools.forEach((tool) => {
+      const key = tool.tool_type || 'other';
+      if (!categories[key]) categories[key] = [];
+      categories[key].push(tool.tool_name);
+    });
+  }
+  const categoryEntries = Object.entries(categories);
+  const observability = dashboard?.observability || {};
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4" fontWeight="bold">
-          CNCF Tools Integration
-        </Typography>
-        <Button variant="contained" startIcon={<Refresh />} onClick={loadCNCFData}>
+    <PageFrame
+      eyebrow="Enterprise · CNCF tools"
+      title="CNCF Tools Integration"
+      subtitle="Tools registered for this tenant and their latest recorded health. Nothing is listed as healthy until a health check has actually succeeded."
+      action={
+        <Button variant="outlined" size="small" startIcon={<Refresh />} onClick={loadCNCFData} disabled={loading}>
           Refresh
         </Button>
-      </Box>
+      }
+    >
+      <Stack spacing={2}>
+        {loading && <LinearProgress />}
+        {error && (
+          <Alert severity="error" action={<Button color="inherit" size="small" onClick={loadCNCFData}>Retry</Button>}>
+            {error}
+          </Alert>
+        )}
+        {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.message}</Alert>}
 
-      {loading && <LinearProgress sx={{ mb: 2 }} />}
-
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>Total Tools</Typography>
-              <Typography variant="h3">{dashboard?.tools_summary?.total || 10}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>Healthy</Typography>
-              <Typography variant="h3" color="success.main">{dashboard?.tools_summary?.healthy || 9}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>Unhealthy</Typography>
-              <Typography variant="h3" color="error.main">{dashboard?.tools_summary?.unhealthy || 1}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>Network Policies</Typography>
-              <Typography variant="h3">{dashboard?.security?.network_policies || 50}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-
-      <Typography variant="h5" gutterBottom>Tool Categories</Typography>
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        {Object.entries(dashboard?.by_category || {
-          monitoring: ['Prometheus', 'Grafana'],
-          gitops: ['ArgoCD', 'Flux'],
-          service_mesh: ['Istio', 'Linkerd'],
-          networking: ['Cilium'],
-          kubernetes: ['K3s'],
-        }).map(([category, categoryTools]) => (
-          <Grid item xs={12} md={6} key={category}>
-            <Card>
+        <Grid container spacing={2}>
+          <Grid item xs={12} sm={6} md={3}>
+            <Card variant="outlined">
               <CardContent>
-                <Typography variant="h6" gutterBottom sx={{ textTransform: 'capitalize' }}>
-                  {category}
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                  {(categoryTools as string[]).map((tool) => (
-                    <Chip
-                      key={tool}
-                      label={tool}
-                      color={getToolStatus(tool) === 'healthy' ? 'success' : 'error'}
-                      icon={getToolStatus(tool) === 'healthy' ? <CheckCircle /> : <Warning />}
-                    />
-                  ))}
-                </Box>
+                <Typography variant="overline" color="text.secondary">Registered tools</Typography>
+                <Typography variant="h4" fontWeight={700}>{totalTools}</Typography>
               </CardContent>
             </Card>
           </Grid>
-        ))}
-      </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Card variant="outlined">
+              <CardContent>
+                <Typography variant="overline" color="text.secondary">Healthy</Typography>
+                <Typography variant="h4" fontWeight={700} color="success.main">{healthy}</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Card variant="outlined">
+              <CardContent>
+                <Typography variant="overline" color="text.secondary">Unhealthy</Typography>
+                <Typography variant="h4" fontWeight={700} color="error.main">{unhealthy}</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <Card variant="outlined">
+              <CardContent>
+                <Typography variant="overline" color="text.secondary">Pending checks</Typography>
+                <Typography variant="h4" fontWeight={700}>{pending}</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
 
-      <Typography variant="h5" gutterBottom>Tool Status</Typography>
-      <Card>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Tool</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Version</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Last Health Check</TableCell>
-                <TableCell>Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {TOOLS.map((tool) => (
-                <TableRow key={tool.name} hover>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Box
-                        sx={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: `${8}px`,
-                          display: 'grid',
-                          placeItems: 'center',
-                          bgcolor: 'rgba(124,58,237,0.12)',
-                          color: 'primary.main',
-                          '& svg': { fontSize: 16 },
-                        }}
-                      >
-                        {tool.icon}
-                      </Box>
-                      <Typography variant="body2" fontWeight={600}>{tool.name}</Typography>
-                    </Box>
-                  </TableCell>
-                  <TableCell sx={{ textTransform: 'capitalize' }}>{tool.type}</TableCell>
-                  <TableCell>v{tool.name === 'Prometheus' ? '2.45' : tool.name === 'Grafana' ? '10.0' : tool.name === 'ArgoCD' ? '2.8' : 'latest'}</TableCell>
-                  <TableCell>
-                    <Chip
-                      icon={<CheckCircle />}
-                      label="Healthy"
-                      color="success"
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell>2 minutes ago</TableCell>
-                  <TableCell>
-                    <IconButton size="small" onClick={() => handleHealthCheck(tool.name)}>
-                      <Sync />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Tool categories</Typography>
+            {categoryEntries.length === 0 ? (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                No CNCF tools are registered for this tenant yet.
+              </Typography>
+            ) : (
+              <Grid container spacing={2}>
+                {categoryEntries.map(([category, names]) => (
+                  <Grid item xs={12} md={6} key={category}>
+                    <Card variant="outlined">
+                      <CardContent>
+                        <Typography variant="subtitle2" gutterBottom sx={{ textTransform: 'capitalize' }}>
+                          {category.replace(/_/g, ' ')}
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                          {names.map((name) => (
+                            <Chip key={name} label={name} size="small" variant="outlined" />
+                          ))}
+                        </Box>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                ))}
+              </Grid>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Registered tool status</Typography>
+            {tools.length === 0 ? (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                Register a tool through <code>POST /api/v1/cncf/tools</code> to see its status here.
+              </Typography>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Tool</TableCell>
+                      <TableCell>Type</TableCell>
+                      <TableCell>Version</TableCell>
+                      <TableCell>Endpoint</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell>Last health check</TableCell>
+                      <TableCell align="right">Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {tools.map((tool) => (
+                      <TableRow key={tool.id} hover>
+                        <TableCell><Typography variant="body2" fontWeight={600}>{tool.tool_name}</Typography></TableCell>
+                        <TableCell sx={{ textTransform: 'capitalize' }}>{(tool.tool_type || '—').replace(/_/g, ' ')}</TableCell>
+                        <TableCell>{tool.version || '—'}</TableCell>
+                        <TableCell>
+                          <Typography variant="caption" fontFamily="monospace" noWrap sx={{ maxWidth: 220, display: 'block' }}>
+                            {tool.endpoint || '—'}
+                          </Typography>
+                        </TableCell>
+                        <TableCell><ToolStatusChip status={normalizeToolStatus(tool.status)} /></TableCell>
+                        <TableCell>{formatDate(tool.last_health_check)}</TableCell>
+                        <TableCell align="right">
+                          <Tooltip title="Request a health check">
+                            <span>
+                              <IconButton
+                                size="small"
+                                onClick={() => handleHealthCheck(tool)}
+                                disabled={checkingId === tool.id}
+                              >
+                                {checkingId === tool.id ? <LinearProgress sx={{ width: 18 }} /> : <Sync fontSize="small" />}
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Observability status</Typography>
+            <Grid container spacing={2}>
+              {['metrics', 'tracing', 'logging'].map((key) => (
+                <Grid item xs={12} md={4} key={key}>
+                  <Card variant="outlined">
+                    <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography sx={{ textTransform: 'capitalize' }}>{key}</Typography>
+                      <ObservabilityChip value={observability[key]} />
+                    </CardContent>
+                  </Card>
+                </Grid>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Card>
-
-      <Typography variant="h5" gutterBottom sx={{ mt: 3 }}>Observability Status</Typography>
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography>Metrics</Typography>
-              <Chip icon={<CheckCircle />} label="Enabled" color="success" size="small" />
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography>Tracing</Typography>
-              <Chip icon={<CheckCircle />} label="Enabled" color="success" size="small" />
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography>Logging</Typography>
-              <Chip icon={<CheckCircle />} label="Enabled" color="success" size="small" />
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-    </Box>
+            </Grid>
+          </CardContent>
+        </Card>
+      </Stack>
+    </PageFrame>
   );
 };
 

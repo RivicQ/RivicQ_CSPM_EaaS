@@ -38,7 +38,7 @@ func TestLicenseFailClosed(t *testing.T) {
 		r.GET("/protected", enterprise.LicenseMiddleware(), func(c *gin.Context) { c.Status(http.StatusOK) })
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/protected", nil))
-		if w.Code != http.StatusServiceUnavailable {
+		if w.Code != http.StatusForbidden {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 		}
 		var resp map[string]any

@@ -264,7 +264,6 @@ func (s *Server) registerAPIRoutes() {
 		if err != nil {
 			s.Logger.Fatal("Failed to load Enterprise configuration:", err)
 		}
-		apiGroup.Use(enterprise.LicenseMiddleware())
 		enterprise.SetupRoutes(apiGroup, s.DB, s.Logger, cfg)
 	} else {
 		cfg, err := config.LoadOSS()

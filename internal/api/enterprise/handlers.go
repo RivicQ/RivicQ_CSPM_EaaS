@@ -29,6 +29,13 @@ func SetupRoutes(router *gin.RouterGroup, db *database.DB, logger *logrus.Logger
 	authService := shared.SetupStandardAuth(router, db, logger)
 	enterpriseAuth := authService.AuthenticateMiddleware()
 
+	// Authentication runs first (mounted by SetupStandardAuth), so an anonymous
+	// caller gets 401 before license state is examined. Every enterprise route
+	// registered from here on then requires a valid signed license; an
+	// authenticated caller without one gets 403, never a data response.
+	router.Use(LicenseMiddleware())
+	router.Use(RequireTenantContext())
+
 	// Core database is required for enterprise tenancy/auth/state alignment.
 	if !standardDBReady(db) {
 		logger.Fatal("Core database unavailable — enterprise endpoints cannot start (fail-closed, no demo data)")
@@ -87,6 +94,7 @@ func SetupRoutes(router *gin.RouterGroup, db *database.DB, logger *logrus.Logger
 	quantumHandler := NewQuantumAttestationHandler(enterpriseDB, logger, quantumRegistry)
 	apiKeyManager := NewAPIKeyManager(enterpriseDB, logger)
 	webhookManager := NewWebhookManager(enterpriseDB, logger)
+	integrationHandler := NewIntegrationHandler(enterpriseDB, logger)
 	auditViewer := NewAuditViewer(enterpriseDB, logger)
 
 	// Setup Enterprise-specific routes.
@@ -101,6 +109,7 @@ func SetupRoutes(router *gin.RouterGroup, db *database.DB, logger *logrus.Logger
 	// enterpriseAuth already set from SetupStandardAuth above
 	apiKeyManager.SetupRoutes(router, enterpriseAuth)
 	webhookManager.SetupRoutes(router, enterpriseAuth)
+	integrationHandler.SetupRoutes(router, enterpriseAuth)
 	auditViewer.SetupRoutes(router, enterpriseAuth)
 
 	// Enhanced CBOM Management with IBMQ Attestation

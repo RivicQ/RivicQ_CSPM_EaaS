@@ -25,8 +25,8 @@ const ResetPassword: React.FC = () => {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters.');
       return;
     }
     if (password !== confirm) {
@@ -52,7 +52,7 @@ const ResetPassword: React.FC = () => {
     <AuthChrome>
       <Card sx={cardSx} elevation={0}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>Set a new password</Typography>
+          <Typography component="h1" variant="h4" sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.03em' }}>Set a new password</Typography>
           <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
             Enter the reset token provided by your operator. Tokens expire in 30 minutes, are single-use, and must be submitted in this form (not in the URL).
           </Typography>

@@ -127,7 +127,7 @@ jobs:
 
       - name: Start enterprise backend with local CI database
         run: |
-          DATABASE_URL="$DATABASE_URL" JWT_SECRET=enterprise-smoke-secret-0123456789abcdef AUTH_BOOTSTRAP_PASSWORD='Ci-Only-Bootstrap-P4ss!' \
+          DATABASE_URL="$DATABASE_URL" JWT_SECRET="$(openssl rand -hex 48)" AUTH_BOOTSTRAP_EMAIL=ci-admin@example.com AUTH_BOOTSTRAP_PASSWORD="Ci-$(openssl rand -hex 16)-Aa9!" \
             CRYPTOBOM_PORT=8081 IBMQ_ENDPOINT="http://localhost:8089" ./bin/cryptobom-enterprise &
           echo $! > /tmp/cryptobom-enterprise.pid
 

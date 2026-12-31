@@ -81,7 +81,12 @@ sca_osv() {
 }
 
 secrets_gitleaks() {
-  gitleaks detect --source . --no-git --no-banner --redact=100 -f json -r "$REPORT_DIR/gitleaks.json" --exit-code 0
+  local exit_code=0
+  if [ "$STRICT" = "1" ]; then
+    exit_code=1
+  fi
+  gitleaks detect --source . --no-git --no-banner --config .gitleaks.toml \
+    --redact=100 -f json -r "$REPORT_DIR/gitleaks.json" --exit-code "$exit_code"
 }
 
 iac_checkov() {

@@ -41,6 +41,13 @@ npx --yes redoc-cli@0.13.21 bundle docs/openapi.yaml -o web/build/api/index.html
 echo "==> SPA fallback (404.html)"
 cp web/build/index.html web/build/404.html
 
+echo "==> Direct SPA route entries (HTTP 200 on GitHub Pages deep links)"
+for route in pricing beta request-demo contact maps dashboard login register demo enterprise \
+  product product/cspm cbom pqc security ibm; do
+  mkdir -p "web/build/${route}"
+  cp web/build/index.html "web/build/${route}/index.html"
+done
+
 echo "==> Building RivicQ Graph (fabric/)"
 ( cd fabric && npm ci --no-audit --no-fund --prefer-offline && npm run build )
 
@@ -61,7 +68,7 @@ cp docs/quantum-sdk.md docs/plugin-development.md docs/security-intelligence.md 
    docs/PLATFORM.md docs/DESIGN_SYSTEM.md docs/CORE_ENGINE.md docs/ENGINEERING_AUDIT.md \
    docs/OPS_RUNBOOK.md docs/ROADMAP.md docs/QISKIT_PIPELINE.md docs/ARCHITECTURE.md \
    docs/CLIENT_ARCHITECTURE.md docs/BOM_FRAMEWORK.md docs/UX_DESIGN.md docs/CONTACT.md \
-   docs/PQC_MIGRATION.md docs/editions.md \
+   docs/PQC_MIGRATION.md docs/editions.md docs/RENDER.md \
    docs/IMPLEMENTATION_STATUS.md docs/DEMO_RUNBOOK.md docs/PILOT_ACCEPTANCE_CRITERIA.md \
    docs/PILOT_READINESS.md docs/PILOT_ONBOARDING.md docs/CAPABILITIES.yaml \
    docs/PRODUCTION_READINESS.md docs/SECURITY_FINDINGS.md \

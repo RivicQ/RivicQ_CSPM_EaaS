@@ -155,25 +155,19 @@ func getThreatIntelligenceOSS(db *database.DB, logger *logrus.Logger) gin.Handle
 	return func(c *gin.Context) {
 		logger.Info("Getting threat intelligence (OSS edition)")
 		c.JSON(http.StatusOK, gin.H{
-			"threats": []gin.H{
-				{
-					"type":       "vulnerability",
-					"severity":   "medium",
-					"confidence": 0.85,
-				},
-			},
+			"threats": []gin.H{},
+			"dataset": "unavailable",
+			"note":    "No threat intelligence feed is configured in the OSS edition.",
 		})
 	}
 }
 
 func performMLSecurityScanOSS(db *database.DB, logger *logrus.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		logger.Info("Performing security scan (OSS edition)")
-		c.JSON(http.StatusOK, gin.H{
-			"scan_results": gin.H{
-				"threats_detected": 2,
-				"quantum_risks":    1,
-			},
+		logger.Info("ML security scan requested (not implemented in OSS edition)")
+		c.JSON(http.StatusNotImplemented, gin.H{
+			"error": "ML security scan is not implemented in the OSS edition",
+			"code":  "not_implemented",
 		})
 	}
 }
@@ -339,7 +333,9 @@ func getDemoScanResults(logger *logrus.Logger) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"scan_id":      "demo-scan-live",
+			"scan_id":      "demo-scan-fixture",
+			"demo":         true,
+			"dataset":      "synthetic-demo",
 			"started_at":   now,
 			"completed_at": now,
 			"findings":     findings,
@@ -391,55 +387,24 @@ func getBenchmarksSummaryOSS(db *database.DB, logger *logrus.Logger) gin.Handler
 	return func(c *gin.Context) {
 		logger.Info("Getting benchmark summary (OSS edition)")
 		c.JSON(http.StatusOK, gin.H{
-			"benchmarks": []gin.H{
-				{"name": "NIST SP 800-56A", "status": "compliant", "score": 92.5, "findings": 2},
-				{"name": "BSI TR-02102", "status": "compliant", "score": 88.0, "findings": 3},
-			},
-			"overall_score": 90.2,
+			"benchmarks":    []gin.H{},
+			"overall_score": nil,
+			"dataset":       "unavailable",
+			"note":          "No benchmark run is stored in this deployment. Run scripts/run_oss_benchmark.py and see docs/engineering/BENCHMARK_RESULTS.md.",
 		})
 	}
 }
 
-// CSPM handler for OSS edition - returns demo CSPM overview data
+// CSPM handler for OSS edition. The OSS edition has no cloud connectors or
+// posture engine, so it reports the capability as unavailable instead of
+// returning synthetic numbers. The console shows a labeled demo snapshot only
+// in demo mode.
 func getCSPMOverviewOSS(logger *logrus.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		logger.Info("Serving CSPM overview (OSS edition)")
-
-		type algorithmRisk struct {
-			Name        string `json:"name"`
-			Usage       int    `json:"usage"`
-			RiskLevel   string `json:"risk_level"`
-			QuantumSafe bool   `json:"quantum_safe"`
-			Migration   string `json:"migration"`
-		}
-		type topologyLink struct {
-			From      string `json:"from"`
-			To        string `json:"to"`
-			Encrypted bool   `json:"encrypted"`
-			Provider  string `json:"provider"`
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"health_score":        74,
-			"total_assets":        1427,
-			"outdated_algorithms": 23,
-			"at_risk_data":        847,
-			"quantum_safe_pct":    62.5,
-			"generated":           time.Now().UTC().Format(time.RFC3339),
-			"risk_breakdown": []algorithmRisk{
-				{Name: "AES-256-GCM", Usage: 142, RiskLevel: "low", QuantumSafe: true, Migration: "monitored"},
-				{Name: "RSA-2048", Usage: 89, RiskLevel: "high", QuantumSafe: false, Migration: "migrate"},
-				{Name: "Triple DES", Usage: 23, RiskLevel: "critical", QuantumSafe: false, Migration: "migrate"},
-				{Name: "ChaCha20-Poly1305", Usage: 56, RiskLevel: "low", QuantumSafe: true, Migration: "monitored"},
-				{Name: "ECDSA P-384", Usage: 34, RiskLevel: "medium", QuantumSafe: false, Migration: "plan"},
-				{Name: "ML-KEM-768", Usage: 12, RiskLevel: "low", QuantumSafe: true, Migration: "monitored"},
-			},
-			"topology": []topologyLink{
-				{From: "AWS KMS", To: "S3", Encrypted: true, Provider: "aws"},
-				{From: "Azure Key Vault", To: "Blob", Encrypted: true, Provider: "azure"},
-				{From: "GCP KMS", To: "GCS", Encrypted: true, Provider: "gcp"},
-				{From: "K8s Pod", To: "Pod", Encrypted: true, Provider: "kubernetes"},
-			},
+		logger.Info("CSPM overview requested (not available in OSS edition)")
+		c.JSON(http.StatusNotImplemented, gin.H{
+			"error": "CSPM overview is not available in the OSS edition: no cloud connectors or posture engine are configured. Connect a cloud account in the enterprise edition or run a CBOM scan.",
+			"code":  "not_implemented",
 		})
 	}
 }

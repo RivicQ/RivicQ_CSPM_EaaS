@@ -49,6 +49,10 @@ func (s *Service) AuthenticateMiddleware() gin.HandlerFunc {
 		c.Set(ctxRole, string(role))
 		c.Set(ctxEdition, string(entitledEdition()))
 		c.Set(ctxPermissions, auth.PermissionsForRole(string(role)))
+		if u.MustChangePassword && !passwordRotationPathAllowed(c.Request.Method, c.Request.URL.Path) {
+			abortPasswordChangeRequired(c)
+			return
+		}
 		c.Next()
 	}
 }

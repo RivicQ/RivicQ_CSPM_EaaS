@@ -2,6 +2,8 @@ package authn
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -49,6 +51,9 @@ func NewService(cfg Config, store Store) (*Service, error) {
 	if cfg.LoginLockout <= 0 {
 		cfg.LoginLockout = defaultLoginLockout
 	}
+	if cfg.InviteTTL <= 0 {
+		cfg.InviteTTL = 7 * 24 * time.Hour
+	}
 	return &Service{
 		cfg:    cfg,
 		store:  store,
@@ -68,10 +73,17 @@ func (s *Service) DemoEnabled() bool { return s.cfg.DemoMode }
 // untouched so a changed bootstrap password is never silently reset.
 func (s *Service) SeedBootstrap(ctx context.Context) error {
 	if strings.TrimSpace(s.cfg.BootstrapPassword) != "" {
+		if strings.TrimSpace(s.cfg.BootstrapEmail) == "" {
+			return errors.New("bootstrap email is required when a bootstrap password is set")
+		}
+		if KnownDevBootstrapPassword(s.cfg.BootstrapPassword) {
+			return errors.New("bootstrap password rejected: published development default")
+		}
 		if err := ValidatePassword(s.cfg.BootstrapPassword); err != nil {
 			return fmt.Errorf("bootstrap password rejected: %w", err)
 		}
-		if _, err := s.store.GetUserByEmail(ctx, s.cfg.BootstrapEmail); errors.Is(err, ErrUserNotFound) {
+		existing, err := s.store.GetUserByEmail(ctx, s.cfg.BootstrapEmail)
+		if errors.Is(err, ErrUserNotFound) {
 			hash, err := HashPassword(s.cfg.BootstrapPassword)
 			if err != nil {
 				return err
@@ -81,16 +93,26 @@ func (s *Service) SeedBootstrap(ctx context.Context) error {
 				role = RoleAdmin
 			}
 			u := &User{
-				ID:            uuid.NewString(),
-				TenantID:      s.cfg.DefaultTenantID,
-				Email:         normalizeEmail(s.cfg.BootstrapEmail),
-				Name:          s.cfg.BootstrapName,
-				Role:          role,
-				PasswordHash:  hash,
-				EmailVerified: true,
+				ID:                 uuid.NewString(),
+				TenantID:           s.cfg.DefaultTenantID,
+				Email:              normalizeEmail(s.cfg.BootstrapEmail),
+				Name:               s.cfg.BootstrapName,
+				Role:               role,
+				PasswordHash:       hash,
+				EmailVerified:      true,
+				MustChangePassword: s.cfg.ForceBootstrapPasswordChange,
 			}
 			if err := s.store.CreateUser(ctx, u); err != nil {
 				return fmt.Errorf("seed bootstrap admin: %w", err)
+			}
+		} else if err != nil {
+			return err
+		} else if s.cfg.ForceBootstrapPasswordChange && !existing.MustChangePassword {
+			if needsRotation(existing) {
+				existing.MustChangePassword = true
+				if err := s.store.UpdateUser(ctx, existing); err != nil {
+					return fmt.Errorf("mark bootstrap admin for password rotation: %w", err)
+				}
 			}
 		}
 	}
@@ -100,6 +122,24 @@ func (s *Service) SeedBootstrap(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// needsRotation identifies accounts that still carry an empty or published
+// default password. Their plaintext is never recoverable, but the known values
+// can be tested against the stored bcrypt hash.
+func needsRotation(u *User) bool {
+	if u == nil {
+		return false
+	}
+	if strings.TrimSpace(u.PasswordHash) == "" {
+		return true
+	}
+	for _, candidate := range knownDevBootstrapPasswordVariants {
+		if CheckPassword(candidate, u.PasswordHash) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) seedDemoUsers(ctx context.Context) error {
@@ -192,6 +232,118 @@ func (s *Service) VerifyEmail(ctx context.Context, rawToken string) error {
 	}
 	u.EmailVerified = true
 	return s.store.UpdateUser(ctx, u)
+}
+
+// InviteUser creates a tenant-scoped, unverified account and returns a
+// single-use invitation token. The invited user cannot sign in until the token
+// is accepted and a password is set. Email delivery is intentionally not
+// assumed: callers must relay the token through an approved channel.
+func (s *Service) InviteUser(ctx context.Context, tenantID, name, email string, role Role) (*User, string, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, "", ErrTenantRequired
+	}
+	email = normalizeEmail(email)
+	if email == "" || !strings.Contains(email, "@") {
+		return nil, "", errors.New("a valid email is required")
+	}
+	if len(s.cfg.AllowedDomains) > 0 && !s.domainAllowed(email) {
+		return nil, "", errors.New("email domain is not allowed")
+	}
+	role = normalizeRole(string(role))
+
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return nil, "", err
+	}
+	hash, err := HashPassword(hex.EncodeToString(random))
+	if err != nil {
+		return nil, "", err
+	}
+	u := &User{
+		ID:           uuid.NewString(),
+		TenantID:     tenantID,
+		Email:        email,
+		Name:         strings.TrimSpace(name),
+		Role:         role,
+		PasswordHash: hash,
+	}
+	if err := s.store.CreateUser(ctx, u); err != nil {
+		return nil, "", err
+	}
+	raw, err := s.issueToken(ctx, u.ID, PurposeInvite, s.cfg.InviteTTL)
+	if err != nil {
+		return nil, "", err
+	}
+	return u, raw, nil
+}
+
+// AcceptInvite consumes an invitation token and allows the invited user to set
+// their own password. It verifies the address and clears any disabled state.
+func (s *Service) AcceptInvite(ctx context.Context, rawToken, password string) (*User, error) {
+	tok, u, err := s.loadToken(ctx, rawToken, PurposeInvite)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidatePasswordFor(password, u.Email, u.Organisation); err != nil {
+		return nil, err
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.MarkTokenUsed(ctx, tok.Hash); err != nil {
+		return nil, err
+	}
+	u.PasswordHash = hash
+	u.EmailVerified = true
+	u.MustChangePassword = false
+	u.Disabled = false
+	u.FailedLogins = 0
+	u.LockedUntil = nil
+	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+// UpdateWorkspaceUser changes role and/or disabled state for a user in the
+// caller's tenant. Cross-tenant targets are reported as not found so the
+// endpoint cannot be used to enumerate identities in other tenants.
+func (s *Service) UpdateWorkspaceUser(ctx context.Context, tenantID, targetID, actorID string, role *Role, disabled *bool) (*User, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, ErrTenantRequired
+	}
+	u, err := s.store.GetUserByID(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	if u.TenantID != tenantID {
+		return nil, ErrUserNotFound
+	}
+	if role != nil {
+		next := normalizeRole(string(*role))
+		if targetID == actorID && next != RoleAdmin {
+			return nil, errors.New("you cannot remove your own admin role")
+		}
+		u.Role = next
+	}
+	if disabled != nil {
+		if targetID == actorID && *disabled {
+			return nil, errors.New("you cannot disable your own account")
+		}
+		u.Disabled = *disabled
+	}
+	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return nil, err
+	}
+	if disabled != nil && *disabled {
+		if err := s.store.RevokeSessionsForUser(ctx, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
 }
 
 // Login authenticates credentials and returns either tokens or an MFA
@@ -388,6 +540,7 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		return err
 	}
 	u.PasswordHash = hash
+	u.MustChangePassword = false
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}
@@ -411,6 +564,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID, current, next stri
 		return err
 	}
 	u.PasswordHash = hash
+	u.MustChangePassword = false
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}

@@ -3,13 +3,16 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/rivic-q/cryptobom-saas/internal/authn"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
 	"github.com/sirupsen/logrus"
 )
@@ -168,6 +171,98 @@ func TestMigrationsApplyToEmptyDatabase(t *testing.T) {
 	}
 	if !columnIsNotNull(t, db, "quantum_attestations", "tenant_id") {
 		t.Error("quantum_attestations.tenant_id must be NOT NULL on a clean database")
+	}
+	if !columnExists(t, db, "users", "must_change_password") {
+		t.Error("users.must_change_password must exist after auth lifecycle migrations")
+	}
+}
+
+func TestMustChangePasswordPersistsInSQLStore(t *testing.T) {
+	db := openTestDB(t)
+	resetSchema(t, db)
+	if err := database.ApplyMigrations(db, quietLogger(), database.CoreMigrations()); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+	mustExec(t, db, `INSERT INTO tenants (id, name, domain) VALUES ('tenant-mcp', 'MCP', 'mcp.example')`)
+	store := authn.NewSQLStore(db)
+	ctx := context.Background()
+	u := &authn.User{
+		ID:                 "77777777-7777-4777-8777-777777777777",
+		TenantID:           "tenant-mcp",
+		Email:              "bootstrap@mcp.example",
+		Name:               "Bootstrap",
+		Role:               authn.RoleAdmin,
+		PasswordHash:       "$2a$10$notarealhash",
+		MustChangePassword: true,
+		EmailVerified:      true,
+	}
+	if err := store.CreateUser(ctx, u); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	got, err := store.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if !got.MustChangePassword {
+		t.Fatal("must_change_password must persist across reads")
+	}
+	got.MustChangePassword = false
+	if err := store.UpdateUser(ctx, got); err != nil {
+		t.Fatalf("clear flag: %v", err)
+	}
+	got, err = store.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("get user after update: %v", err)
+	}
+	if got.MustChangePassword {
+		t.Fatal("successful password change must be able to clear the flag")
+	}
+}
+
+func TestWorkspaceInviteLifecyclePersistsInSQLStore(t *testing.T) {
+	db := openTestDB(t)
+	resetSchema(t, db)
+	if err := database.ApplyMigrations(db, quietLogger(), database.CoreMigrations()); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+	mustExec(t, db, `INSERT INTO tenants (id, name, domain) VALUES ('tenant-invite', 'Invite', 'invite.example')`)
+
+	svc, err := authn.NewService(authn.Config{
+		Secret:    strings.Repeat("i", 32),
+		InviteTTL: time.Hour,
+	}, authn.NewSQLStore(db))
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+	ctx := context.Background()
+
+	invited, token, err := svc.InviteUser(ctx, "tenant-invite", "Bob", "bob@invite.example", authn.RoleAnalyst)
+	if err != nil {
+		t.Fatalf("invite: %v", err)
+	}
+	if _, err := svc.Login(ctx, "bob@invite.example", "An0ther-Str0ng!Pass", "", "", ""); err == nil {
+		t.Fatal("invited user must not sign in before accepting")
+	}
+	if _, err := svc.AcceptInvite(ctx, token, "An0ther-Str0ng!Pass"); err != nil {
+		t.Fatalf("accept invite: %v", err)
+	}
+	login, err := svc.Login(ctx, "bob@invite.example", "An0ther-Str0ng!Pass", "", "", "")
+	if err != nil {
+		t.Fatalf("login after accept: %v", err)
+	}
+	if login.User == nil || login.User.Role != authn.RoleAnalyst || !login.User.EmailVerified {
+		t.Fatalf("unexpected login user: %+v", login.User)
+	}
+
+	disabled := true
+	if _, err := svc.UpdateWorkspaceUser(ctx, "tenant-other", invited.ID, "actor", nil, &disabled); !errors.Is(err, authn.ErrUserNotFound) {
+		t.Fatalf("cross-tenant disable = %v, want ErrUserNotFound", err)
+	}
+	if _, err := svc.UpdateWorkspaceUser(ctx, "tenant-invite", invited.ID, "actor", nil, &disabled); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if _, err := svc.Login(ctx, "bob@invite.example", "An0ther-Str0ng!Pass", "", "", ""); !errors.Is(err, authn.ErrAccountDisabled) {
+		t.Fatalf("disabled login = %v, want ErrAccountDisabled", err)
 	}
 }
 

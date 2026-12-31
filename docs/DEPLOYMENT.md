@@ -275,7 +275,9 @@ Key variables:
 | `CRYPTOBOM_PORT` | `8080` | API server listening port |
 | `CRYPTOBOM_LOG_LEVEL` | `info` | Log verbosity |
 | `DATABASE_URL` | _(empty)_ | PostgreSQL connection URL; leave blank for demo mode |
-| `JWT_SECRET` | `change-me-in-production` | **Must** be changed before production use |
+| `JWT_SECRET` | _(required)_ | Strong signing secret, at least 32 bytes; there is no default |
+| `AUTH_BOOTSTRAP_EMAIL` | _(required)_ | Operator-owned bootstrap address; published defaults are rejected |
+| `AUTH_BOOTSTRAP_PASSWORD` | _(required)_ | 12+ character non-default passphrase; rotated on first login |
 
 Before promoting to production, verify the deploy-time secrets above are present in GitHub Actions and the corresponding cloud secret stores.
 

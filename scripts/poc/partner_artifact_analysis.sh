@@ -17,6 +17,9 @@ cd "$REPO_ROOT"
 
 PORT="${POC_PORT:-9099}"
 BASE="http://127.0.0.1:${PORT}/api/v1"
+BOOTSTRAP_EMAIL="poc-$(openssl rand -hex 8)@example.invalid"
+BOOTSTRAP_PASSWORD="Poc-$(openssl rand -hex 16)-Aa9!"
+JWT_SECRET="$(openssl rand -hex 48)"
 
 WORK="$(mktemp -d)"
 SERVER_LOG="$WORK/server.log"
@@ -41,8 +44,9 @@ echo "==> Starting server on :$PORT (isolated, in-memory auth)"
 (
   cd "$WORK"
   DEMO_MODE=true \
-  AUTH_BOOTSTRAP_PASSWORD='Poc-Bootstrap-Passphrase-42!' \
-  JWT_SECRET='poc-signing-secret-0123456789abcdef0123456789abcdef' \
+  AUTH_BOOTSTRAP_EMAIL="$BOOTSTRAP_EMAIL" \
+  AUTH_BOOTSTRAP_PASSWORD="$BOOTSTRAP_PASSWORD" \
+  JWT_SECRET="$JWT_SECRET" \
   RIVICQ_ENV=development \
   CRYPTOBOM_PORT="$PORT" \
   "$BIN" >"$SERVER_LOG" 2>&1

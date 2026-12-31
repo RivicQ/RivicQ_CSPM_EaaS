@@ -38,6 +38,7 @@ export const OPS_ROUTES: OpsRoute[] = [
   { text: 'Quantum', path: '/enterprise/quantum', section: 'Enterprise', keywords: ['qiskit', 'attestation'], enterpriseOnly: true },
   { text: 'Multi-Cloud', path: '/enterprise/multicloud', section: 'Enterprise', keywords: ['connector', 'account'], enterpriseOnly: true },
   { text: 'Inventory', path: '/enterprise/inventory', section: 'Enterprise', keywords: ['crud'], enterpriseOnly: true },
+  { text: 'Integrations', path: '/enterprise/integrations', section: 'Enterprise', keywords: ['vanta', 'ibm', 'qradar', 'connectors', 'sync'], enterpriseOnly: true },
   { text: 'CSPM', path: '/enterprise/cspm', section: 'Enterprise', keywords: ['posture'], enterpriseOnly: true },
   { text: 'Conformance Packs', path: '/enterprise/conformance-packs', section: 'Enterprise', keywords: ['cis', 'nist'], enterpriseOnly: true },
   { text: 'Terraform', path: '/enterprise/terraform', section: 'Enterprise', keywords: ['iac'], enterpriseOnly: true },

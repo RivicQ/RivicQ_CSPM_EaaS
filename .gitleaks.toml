@@ -1,0 +1,17 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures and intentionally public client-side values"
+paths = [
+  '''^internal/identity/identity_test\.go$''',
+  '''^internal/api/shared/github_scanning_test\.go$''',
+  '''^internal/api/shared/testdata/demo-repo/secrets\.fixture$''',
+  '''^internal/certeng/cert_test\.go$''',
+  '''^web/build/.*$''',
+  '''^revenueos/\.next/.*$''',
+]
+regexes = [
+  '''sb_publishable_[A-Za-z0-9_-]+''',
+  '''eW91ci1pYm0tcXVhbnR1bS1hcGkta2V5LWhlcmU=''',
+]

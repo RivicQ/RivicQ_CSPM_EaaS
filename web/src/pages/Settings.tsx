@@ -137,8 +137,8 @@ const Settings: React.FC = () => {
   const savePassword = async () => {
     setPwErr('');
     setPwMsg('');
-    if (nextPassword.length < 8) {
-      setPwErr('New password must be at least 8 characters.');
+    if (nextPassword.length < 12) {
+      setPwErr('New password must be at least 12 characters.');
       return;
     }
     if (nextPassword !== confirmPassword) {

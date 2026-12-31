@@ -36,12 +36,18 @@ make build-oss && make dev-backend          # backend on :9090 (terminal #1)
 cd web && npm run dev                       # frontend on :3000 (terminal #2)
 ```
 
-Keep `.env` seeded (see §2); the backend refuses to start with a bootstrap password shorter than
-12 characters.
+Keep `.env` seeded (see §2). `make dev-backend`, `make dev-enterprise`, and `scripts/dev-stack.sh`
+fill empty local-dev credentials once via `scripts/ensure-dev-env.sh` and print the generated admin
+password. In every non-test runtime the backend refuses to start unless `AUTH_BOOTSTRAP_EMAIL` and
+`AUTH_BOOTSTRAP_PASSWORD` are set, the password passes the 12-character policy, and neither value is
+a published repository default.
 
 ## 2. Credentials
 
-All seeded users share the bootstrap password in `.env`:
+The bootstrap admin is seeded from `.env` and must change that password on first login; until it
+does, every API route except login/me/change-password/logout/refresh returns
+`403 password_change_required`. Demo users are seeded only when `DEMO_MODE` is explicitly enabled
+and share the bootstrap password:
 
 | Role | Email |
 | --- | --- |
@@ -63,7 +69,9 @@ RIVICQ_SCAN_ALLOW_PRIVATE_NETS=true
 RIVICQ_SCAN_ALLOW_LOCAL_PATHS=true
 ```
 
-Changing the password in `.env` requires restarting the backend; the frontend can now boot with
+Changing `.env` only affects first-run seeding; it does not reset an existing account. Rotate an
+existing bootstrap password through `POST /api/v1/auth/change-password` (or the forced-change
+screen), which clears the must-change flag and revokes other sessions. The frontend can boot with
 any reachable/editable setup (see §5 — it never deadlocks on an unreachable auth provider).
 
 ## 3. Scanning (API)
@@ -138,7 +146,8 @@ recognized and skipped because it does not return the expected edition payload.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `auth/login` → `Fatal` on startup | Bootstrap password < 12 chars | Set ≥12-char `AUTH_BOOTSTRAP_PASSWORD`, restart |
+| `auth/login` → `Fatal` on startup | Bootstrap email/password empty, weak, or a published default | Set an operator-owned `AUTH_BOOTSTRAP_EMAIL` and unique ≥12-char `AUTH_BOOTSTRAP_PASSWORD`, restart |
+| `403 password_change_required` | Bootstrap admin has not rotated its first password | Complete the forced-change screen or `POST /auth/change-password` |
 | `NetworkError when attempting to fetch resource` | Stale dev-server bundle (started before the Auth guard); or no backend on `:9090` | Kill stale `react-scripts`, restart via `scripts/dev-stack.sh`; backend must be up on `:9090` |
 | Edition detection stuck | Squatted `:8080` returning an RFC7807 page | None needed — probe recognizes and skips it |
 | Supabase unreachable at boot | Charts/auth provider offline | Guarded since `fix(ui)`: `AuthContext` try/catch + graceful fallback to demo/loading |
@@ -148,7 +157,7 @@ recognized and skipped because it does not return the expected edition payload.
 
 | Area | Change | Env override |
 | --- | --- | --- |
-| Bootstrap auth | Min 12-char password + actionable Fatal message | `AUTH_BOOTSTRAP_PASSWORD` |
+| Bootstrap auth | Required email/password, published-default rejection, forced first-login rotation, min 12-char policy | `AUTH_BOOTSTRAP_EMAIL`, `AUTH_BOOTSTRAP_PASSWORD` |
 | Trusted proxies | `SetTrustedProxies` from env, CIDR-aware split | `TRUSTED_PROXIES` |
 | CORS | Explicit allowlist, no `*` default; local-dev origins opt-in | CORS endpoints list |
 | Audit | Query string redaction (`redactQuery`), sensitive keys never logged | — |

@@ -46,6 +46,7 @@ func (suite *TestSuite) SetupSuite() {
 		AccessTTL:         15 * 60,
 		RefreshTTL:        24 * 60 * 60,
 		DemoMode:          true,
+		BootstrapEmail:    "tests-suite@example.com",
 		BootstrapPassword: testBootstrapPassword,
 		DefaultTenantID:   "tenant-1",
 	}, authn.NewMemStore())
