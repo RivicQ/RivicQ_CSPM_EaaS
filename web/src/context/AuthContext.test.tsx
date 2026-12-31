@@ -109,3 +109,19 @@ test('restore a labeled sample without trusting a saved account or edition', asy
   expect(session.edition).toBe('community');
   expect(localStorage.getItem('auth_user')).toBeNull();
 });
+
+test('open the in-browser sample when a live server has demo accounts switched off', async () => {
+  await mountSession();
+  const refuse = (error: string) => {
+    api.defaults.adapter = async (config) => Promise.reject(Object.assign(new Error('refused'), {
+      config, response: { status: 403, data: { error }, headers: {}, config, statusText: 'Forbidden' },
+    }));
+  };
+  refuse('forbidden');
+  await act(async () => { await expect(session.demoLogin('community')).rejects.toThrow('refused'); });
+  expect(session.isAuthenticated).toBe(false);
+  refuse('demo_disabled');
+  await act(async () => { await session.demoLogin('community'); });
+  expect(session.isDemo).toBe(true);
+  expect(session.user?.role).toBe('operator');
+});

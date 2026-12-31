@@ -18,7 +18,7 @@ const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 const DemoWelcome: React.FC = () => {
   const navigate = useNavigate();
-  const { demoLogin, isAuthenticated, isDemo, backendReachable } = useAuth();
+  const { demoLogin, isAuthenticated, isDemo } = useAuth();
   const { start, skip } = useDemoTrail();
   const { mode } = useThemeMode();
   const [loading, setLoading] = React.useState(false);
@@ -167,9 +167,7 @@ const DemoWelcome: React.FC = () => {
           )}
 
           <Typography sx={{ fontSize: '0.75rem', color: NEBULA.faint }}>
-            {backendReachable
-              ? 'Demo uses GET /auth/demo as a Community workspace.'
-              : 'This GitHub Pages build has no live API — labeled sample data only.'}
+            Labeled sample data only.
             {' · '}
             <Link
               component="button"

@@ -300,10 +300,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const demoLogin = React.useCallback(async (_nextEdition: Edition) => {
     if (backendReachable) {
-      const response = await authService.demo();
-      const data = response.data;
-      await completeAuth(data);
-      return;
+      let response;
+      try {
+        response = await authService.demo();
+      } catch (err: any) {
+        // A production server refuses demo accounts. The labelled sample
+        // workspace runs in the browser and sends nothing to that server.
+        if (err?.response?.data?.error !== 'demo_disabled') throw err;
+      }
+      if (response) {
+        await completeAuth(response.data);
+        return;
+      }
     }
     const demoToken = CLIENT_DEMO_TOKEN;
     const demoUser: AuthUser = { id: 'demo', name: 'Demo User', email: 'demo@rivicq.local', role: 'operator', edition: 'community', demo: true };
