@@ -13,7 +13,7 @@
     "@mui/x-charts": "^6.0.0",
     "@mui/x-data-grid": "^6.18.3",
     "@supabase/supabase-js": "^2.112.2",
-    "@tanstack/react-query": "^5.90.21",
+    "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-query-devtools": "^5.91.3",
     "ajv": "^8.18.0",
     "axios": "1.23.0",
