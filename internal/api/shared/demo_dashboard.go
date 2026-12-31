@@ -3,6 +3,7 @@ package shared
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -47,9 +48,26 @@ func SetupDashboardDemoRoutes(router *gin.RouterGroup, logger *logrus.Logger) {
 		inventory.GET("/crypto", InventoryAssetsHandler(logger, orEmpty(demoInventoryAssets(logger), emptyAssets)))
 	}
 
-	router.GET("/cloud/resources/summary", orEmpty(demoCloudResourcesSummary(logger), gin.H{
-		"total_resources": 0, "by_provider": gin.H{}, "source": "none",
-	}))
+	router.GET("/cloud/resources/summary", func(c *gin.Context) {
+		if assets, ok := InventoryFromCBOMScans(c); ok {
+			counts := map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0}
+			for _, f := range FindingsFromCBOMScans(c) {
+				if severity := strings.ToLower(fmt.Sprint(f["severity"])); severity != "" {
+					counts[severity]++
+				}
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"total_resources":   len(assets),
+				"by_provider":       SummaryFromCBOMScans(assets)["by_cloud_provider"],
+				"security_findings": counts,
+				"source":            "cbom_scans",
+			})
+			return
+		}
+		orEmpty(demoCloudResourcesSummary(logger), gin.H{
+			"total_resources": 0, "by_provider": gin.H{}, "source": "none",
+		})(c)
+	})
 	router.GET("/cloud/accounts", orEmpty(demoCloudAccounts(logger), gin.H{"accounts": []gin.H{}}))
 
 	compliance := router.Group("/compliance")

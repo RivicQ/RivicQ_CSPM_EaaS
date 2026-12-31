@@ -381,12 +381,16 @@ const Dashboard: React.FC = () => {
               </ToggleButtonGroup>
             }
           >
-            <PostureTrendChart
-              data={postureTrend}
-              baseline={80}
-              activeIndex={trendActiveIndex}
-              onActiveChange={setTrendActiveIndex}
-            />
+            {postureTrend.length ? (
+              <PostureTrendChart
+                data={postureTrend}
+                baseline={80}
+                activeIndex={trendActiveIndex}
+                onActiveChange={setTrendActiveIndex}
+              />
+            ) : (
+              <EmptyState title="No trend yet" description="The trend appears once this workspace has scan history." />
+            )}
           </DashboardPanel>
         </Grid>
         <Grid item xs={12} md={4}>

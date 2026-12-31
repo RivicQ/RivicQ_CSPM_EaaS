@@ -137,7 +137,7 @@ export function buildDashboardViewModel(api: ApiBundle): DashboardViewModel {
   };
 
   if (api.resources?.by_provider && Object.keys(api.resources.by_provider).length) {
-    live.providerData = Object.entries(api.resources.by_provider).map(([name, value]) => ({
+    live.providerData = Object.entries(api.resources.by_provider).filter(([, value]) => Number(value) > 0).map(([name, value]) => ({
       name: name.toUpperCase() === 'KUBERNETES' ? 'K8s' : String(name).toUpperCase(),
       value: value as number,
     }));
