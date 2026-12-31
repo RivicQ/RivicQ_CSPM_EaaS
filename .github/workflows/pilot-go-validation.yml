@@ -48,7 +48,7 @@ jobs:
           deps=pkg["dependencies"]
           dev=pkg["devDependencies"]
           del deps["react-scripts"]
-          pkg["overrides"].update({"parse5":"^8.1.1","glob@>=9":"^14.0.6","minimatch@>=7":"^11.0.8"})
+          pkg["overrides"].update({"parse5":"^8.1.1","glob@>=9":"^15.0.14","minimatch@>=7":"^11.0.8"})
           for k in list(deps):
            if k.startswith(("@testing-library/","@types/")) or k=="typescript":
             dev[k]=deps.pop(k)
