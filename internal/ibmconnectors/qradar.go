@@ -78,12 +78,12 @@ func NewQRadarClient(cfg QRadarConfig) (*QRadarClient, error) {
 	if !validAPIVersion(version) {
 		return nil, fmt.Errorf("invalid qradar api_version %q", version)
 	}
-	retry, limit := cfg.Options.retryPolicy()
+	retry, limit := cfg.retryPolicy()
 	return &QRadarClient{
 		baseURL:    host,
 		apiToken:   cfg.APIToken,
 		apiVersion: version,
-		httpClient: cfg.Options.client(),
+		httpClient: cfg.client(),
 		limiter:    connectors.NewRateLimiter(limit, 1),
 		retry:      retry,
 	}, nil

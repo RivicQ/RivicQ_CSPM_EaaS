@@ -20,13 +20,11 @@ type RateLimiter struct {
 }
 
 // NewRateLimiter returns a limiter that permits perMinute requests per minute
-// with an optional burst. perMinute <= 0 disables limiting.
-func NewRateLimiter(perMinute int, burst int) *RateLimiter {
+// at an even pace. perMinute <= 0 disables limiting. Bursting is not supported,
+// so the second argument is accepted for call compatibility and ignored.
+func NewRateLimiter(perMinute int, _ int) *RateLimiter {
 	if perMinute <= 0 {
 		return &RateLimiter{}
-	}
-	if burst < 1 {
-		burst = 1
 	}
 	interval := time.Minute / time.Duration(perMinute)
 	if interval <= 0 {

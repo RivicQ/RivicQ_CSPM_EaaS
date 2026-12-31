@@ -100,13 +100,13 @@ func NewKeyProtectClient(cfg KeyProtectConfig) (*KeyProtectClient, error) {
 	if err := requireHTTPS(iam); err != nil {
 		return nil, fmt.Errorf("iam_url: %w", err)
 	}
-	retry, limit := cfg.Options.retryPolicy()
+	retry, limit := cfg.retryPolicy()
 	return &KeyProtectClient{
 		apiKey:     cfg.APIKey,
 		instanceID: cfg.InstanceID,
 		baseURL:    base,
 		iamURL:     iam,
-		httpClient: cfg.Options.client(),
+		httpClient: cfg.client(),
 		limiter:    connectors.NewRateLimiter(limit, 1),
 		retry:      retry,
 		now:        time.Now,

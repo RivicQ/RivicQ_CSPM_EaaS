@@ -25,8 +25,8 @@ func TestKeyProtectListsMetadataOnlyAndNeverRequestsPayload(t *testing.T) {
 	var tokenCalls, listCalls int32
 	var lastAuth, lastInstance, lastPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/identity/token":
+		switch r.URL.Path {
+		case "/identity/token":
 			atomic.AddInt32(&tokenCalls, 1)
 			body, _ := io.ReadAll(r.Body)
 			if !strings.Contains(string(body), "grant_type=urn%3Aibm%3Aparams%3Aoauth%3Agrant-type%3Aapikey") || !strings.Contains(string(body), "apikey=test-api-key") {
@@ -34,7 +34,7 @@ func TestKeyProtectListsMetadataOnlyAndNeverRequestsPayload(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"access_token":"iam_tok","expires_in":3600,"token_type":"Bearer"}`))
-		case r.URL.Path == "/api/v2/keys":
+		case "/api/v2/keys":
 			atomic.AddInt32(&listCalls, 1)
 			lastAuth = r.Header.Get("Authorization")
 			lastInstance = r.Header.Get("bluemix-instance")

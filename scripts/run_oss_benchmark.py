@@ -53,7 +53,7 @@ def safe_extract(archive: Path, dest: Path) -> None:
             target = (dest / member.name).resolve()
             if not str(target).startswith(str(dest.resolve()) + os.sep) and target != dest.resolve():
                 raise RuntimeError(f"unsafe tar member: {member.name}")
-        tar.extractall(dest)
+        tar.extractall(dest, filter="data")
 
 
 def ensure_corpus(corpus: dict[str, Any]) -> tuple[Path, Path]:

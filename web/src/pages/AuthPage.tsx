@@ -50,6 +50,7 @@ import {
   PUBLIC_ENGINE_ENTERPRISE_AUTH_COPY,
 } from '../data/publicInfrastructure';
 import { MIN_PASSWORD_LENGTH, passwordStrength } from '../utils/passwordPolicy';
+import { oauthRedirectUrl } from '../utils/safeUrl';
 
 interface AuthPageProps {
   defaultMode?: 'login' | 'register';
@@ -227,7 +228,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
         return;
       }
       const loginResp = await (provider === 'github' ? authService.githubLogin(edition) : authService.googleLogin(edition));
-      window.location.href = loginResp.data.auth_url;
+      window.location.assign(oauthRedirectUrl(provider, loginResp.data.auth_url));
     } catch (err: any) {
       setError(err?.response?.data?.message || `${provider === 'github' ? 'GitHub' : 'Google'} OAuth not available`);
     }

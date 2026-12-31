@@ -173,6 +173,13 @@ resource "google_container_cluster" "cryptobom" {
     }
   }
 
+  # Legacy client certificates stay off; authenticate with IAM instead.
+  master_auth {
+    client_certificate_config {
+      issue_client_certificate = false
+    }
+  }
+
   workload_identity_config {
     workload_pool = "${var.gcp_project_id}.svc.id.goog"
   }

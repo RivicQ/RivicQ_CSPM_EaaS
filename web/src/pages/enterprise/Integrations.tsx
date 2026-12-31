@@ -53,6 +53,7 @@ import PageFrame from '../../components/PageFrame';
 import { integrationService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { isAdminRole, roleAtLeast } from '../../auth/roles';
+import { safeHttpsUrl } from '../../utils/safeUrl';
 
 type ProviderStatus = 'implemented' | 'legacy' | 'planned' | 'blocked';
 
@@ -983,7 +984,7 @@ const ProviderCatalog: React.FC<{
                 </CardContent>
                 <Divider />
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 2, py: 1.25 }}>
-                  <Link href={p.docs_url} target="_blank" rel="noopener noreferrer" variant="caption" underline="hover">
+                  <Link href={safeHttpsUrl(p.docs_url)} target="_blank" rel="noopener noreferrer" variant="caption" underline="hover">
                     Vendor documentation
                   </Link>
                   {p.status === 'implemented' ? (
