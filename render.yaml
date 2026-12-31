@@ -30,6 +30,9 @@ services:
         value: "600"
       - key: DEMO_MODE
         value: "false"
+      # The address is public, so accounts come by invitation from an admin.
+      - key: AUTH_ALLOW_REGISTRATION
+        value: "false"
       # Read-only token for repository scans; Render prompts for it.
       - key: GITHUB_TOKEN
         sync: false
