@@ -577,9 +577,9 @@ const Layout: React.FC = () => {
             />
           )}
           <Box sx={{ px: 0.5 }}>
-            <StatusChip status={backendReachable ? 'healthy' : isDemo ? 'warning' : 'disconnected'} />
+            <StatusChip status={isDemo ? 'warning' : backendReachable ? 'healthy' : 'disconnected'} />
             <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'rgba(247,245,251,0.45)' }}>
-              {backendReachable ? 'API reachable' : isDemo ? 'Demo session · no live estate' : 'API disconnected'}
+              {isDemo ? 'Demo session · no live estate' : backendReachable ? 'API reachable' : 'API disconnected'}
             </Typography>
           </Box>
           <TrademarkNotice
