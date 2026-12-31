@@ -18,6 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Catches mistakes in the change. It runs the change's own copy of the checker,
+  # so it is no barrier to someone who edits the checker or this workflow; human
+  # review is. Bob itself only ever runs with the settings already on main.
   settings:
     name: Check Bob settings
     runs-on: ubuntu-latest
@@ -80,13 +83,18 @@ jobs:
           MAX_BYTES: "300000"
         run: |
           mkdir -p .bob-review
+          # Bob gets the diff as a file, so .bobignore has to be applied here too.
+          mapfile -t hidden < <(sed -nE '/^(#|$)/d
+            s#^(.*)/$#:(exclude,glob,icase)**/\1/**#p; t
+            s#^#:(exclude,glob,icase)**/#p' .bobignore)
           git diff --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" -- . \
             ':(exclude)**/package-lock.json' ':(exclude)package-lock.json' \
             ':(exclude)**/go.sum' ':(exclude)go.sum' ':(exclude)web/build' \
+            "${hidden[@]}" \
             > "$RUNNER_TEMP/full.diff"
           head -c "$MAX_BYTES" "$RUNNER_TEMP/full.diff" > .bob-review/pr.diff
           if [ ! -s .bob-review/pr.diff ]; then
-            echo "::notice::Nothing to review after leaving out lock files."
+            echo "::notice::Nothing to review after leaving out lock files and files Bob must not read."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi

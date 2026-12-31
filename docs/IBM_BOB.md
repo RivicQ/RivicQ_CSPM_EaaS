@@ -74,7 +74,7 @@ bobctl update-model-config --model-config model-config.yaml --update-secrets --c
 
 ## What Bob may do
 
-- **In pull requests:** read the change and the code on `main`, nothing else. It cannot edit, run commands or push. A second job without Bob posts the comment.
+- **In pull requests:** read the change and the code on `main`, nothing else. Files named in `.bobignore`, such as key files, are left out of the change it gets. A key pasted into a normal file is not. It cannot edit, run commands or push. A second job without Bob posts the comment.
 - **In your editor:** read, create branches, commit to branches, and open or edit issues and pull requests. Bob asks before each write. The merge and delete tools are not offered. Only the ruleset in step 3 actually stops a push to `main`.
 - **Pull requests from forks and Dependabot:** not reviewed, because GitHub does not give them secrets.
 
@@ -85,5 +85,6 @@ bobctl update-model-config --model-config model-config.yaml --update-secrets --c
 - One pull request cannot be reviewed by all three clouds. Online Bob does not offer the choice, and the self-hosted gateway takes one core model at a time.
 - watsonx.ai is experimental. IBM's gateway page has no watsonx.ai section and does not list Granite. Confirm the points noted in `model-config.yaml` with IBM first.
 - For reviews through self-hosted Bob, the runner must reach your cluster. Ask IBM how to point Bob Shell at it; the public documentation we checked does not say.
+- The settings check catches mistakes, not a person who also edits the checker. Look closely at changes to `.bob`, `.bobignore`, `.github` and `scripts/bob_ci.py`.
 - Bob can miss problems and report false ones. Do not make its review a required check, and keep a human reviewer.
 - We use GitHub's own MCP server because `@modelcontextprotocol/server-github` is archived and unmaintained.
