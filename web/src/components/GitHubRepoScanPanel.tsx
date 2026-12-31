@@ -117,9 +117,6 @@ const GitHubRepoScanPanel: React.FC = () => {
           await sleep(1000);
         }
       }
-      if (payload?.repos?.[0]?.status === 'partial') {
-        setError(`Partial scan: ${payload.repos[0].error || 'some files were not read'}.`);
-      }
       if (payload?.status === 'failed') {
         setError(payload.error || payload.repos?.[0]?.error || 'GitHub scan failed. This is not a completed scan.');
       }
@@ -240,6 +237,9 @@ const GitHubRepoScanPanel: React.FC = () => {
 
   const results = (
     <Stack spacing={1.5}>
+      {scan?.status === 'partial' && (
+        <Alert severity="warning">Partial scan: {scan.error || 'some files were not read'}.</Alert>
+      )}
       {failed && (
         <Alert severity="error">Scan failed: {scan?.error || result?.error || 'unknown error'}. Status is not complete.</Alert>
       )}

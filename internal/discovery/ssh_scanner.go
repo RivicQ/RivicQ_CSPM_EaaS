@@ -47,7 +47,6 @@ func (s *SSHScanner) probe(ctx context.Context, addr string, kex, hostKeys []str
 
 	var hostKey ssh.PublicKey
 	_, _, _, err = ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
-		User: "scanner",
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			hostKey = key
 			return errHostKeySeen

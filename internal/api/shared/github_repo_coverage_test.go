@@ -64,6 +64,16 @@ func TestScanGitHubRepoReadsEveryFile(t *testing.T) {
 	assert.Equal(t, 3, got.CryptoFindings[0].LineNumber)
 }
 
+func TestSplitRepoRejectsPathTricks(t *testing.T) {
+	for _, bad := range []string{"../user", "o/..", "o/r?x=1", "o/r#x", "o/%2e%2e", "o"} {
+		_, _, ok := splitRepo(bad)
+		assert.False(t, ok, bad)
+	}
+	owner, name, ok := splitRepo("https://github.com/RivicQ/RivicQ_CSPM_EaaS.git")
+	assert.True(t, ok)
+	assert.Equal(t, "RivicQ/RivicQ_CSPM_EaaS", owner+"/"+name)
+}
+
 func ruleHits(files ...RepoFile) map[string]int {
 	out := map[string]int{}
 	for _, f := range AnalyzeRepositoryFiles("r", files, false).CryptoFindings {
@@ -77,6 +87,7 @@ func TestAnalyzeRepositoryFiles_FalsePositives(t *testing.T) {
 		RepoFile{"package-lock.json", `"node_modules/@aws-crypto/sha1-browser": {}`},
 		RepoFile{"ci.sh.yml", `JWT_SECRET="$(openssl rand -hex 48)"`},
 		RepoFile{"run.sh", `ADMIN_PASSWORD="$BOOTSTRAP_PASSWORD"`},
+		RepoFile{"run2.sh", `password = '$BOOTSTRAP_PASSWORD'`},
 		RepoFile{"a.ts", `nativeToken: '0x0000000000000000000000000000000000000000'`},
 		RepoFile{"main.tf", "resource \"aws_security_group\" \"a\" {\n  egress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"},
 	))
@@ -84,8 +95,11 @@ func TestAnalyzeRepositoryFiles_FalsePositives(t *testing.T) {
 
 func TestAnalyzeRepositoryFiles_StillFindsRealProblems(t *testing.T) {
 	// The placeholder on line 1 must not hide the credential on line 2.
-	got := ruleHits(RepoFile{"a.py", "password = 'changeme-please-now'\npassword = 'Tr0ub4dor-and-3x'\n"})
+	got := ruleHits(RepoFile{"a.py", "password = 'changeme-please-now'\npassword = 'hunter2hunter2'\n"})
 	assert.Equal(t, 2, got["secret.generic-assignment"])
+
+	got = ruleHits(RepoFile{"b.py", "password = '$ecretPass-2024'\n"})
+	assert.Equal(t, 1, got["secret.generic-assignment"])
 
 	got = ruleHits(RepoFile{"main.tf", "egress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\ningress {\n  cidr_blocks = [\"0.0.0.0/0\"]\n}\n"})
 	assert.Equal(t, 5, got["iac.open-cidr"])

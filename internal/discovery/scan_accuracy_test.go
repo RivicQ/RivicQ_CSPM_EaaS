@@ -206,9 +206,13 @@ func TestBuildTargetsBareHostUsesTLSPort(t *testing.T) {
 			}
 		}
 	}
-	for _, tg := range buildTargets("example.com:8443", "host") {
-		if tg.Protocol == "tls" {
-			assert.Equal(t, 8443, tg.Port)
+	for target, port := range map[string]int{
+		"example.com:8443": 8443, "https://example.com:80": 80, "example.com:80": 80, "http://example.com": 443,
+	} {
+		for _, tg := range buildTargets(target, "host") {
+			if tg.Protocol == "tls" {
+				assert.Equal(t, port, tg.Port, target)
+			}
 		}
 	}
 }

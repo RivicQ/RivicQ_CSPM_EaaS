@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -614,11 +615,15 @@ func scanGitHubRepo(ctx context.Context, token, repo, scanType string, deep bool
 	return result
 }
 
+var repoPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
 func splitRepo(repo string) (string, string, bool) {
 	repo = strings.TrimSpace(strings.TrimPrefix(repo, "https://github.com/"))
 	repo = strings.TrimSuffix(repo, ".git")
 	parts := strings.Split(repo, "/")
-	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+	// Both parts go into a GitHub API path, so nothing may steer that path.
+	if len(parts) < 2 || !repoPartRe.MatchString(parts[0]) || !repoPartRe.MatchString(parts[1]) ||
+		strings.Trim(parts[0], ".") == "" || strings.Trim(parts[1], ".") == "" {
 		return "", "", false
 	}
 	return parts[0], parts[1], true
@@ -671,7 +676,7 @@ func githubRepoFiles(ctx context.Context, token, owner, name, ref string, includ
 		return nil, false, fmt.Errorf("read archive: %w", err)
 	}
 	// Bounds the unpacked size, so a crafted archive cannot exhaust memory.
-	unpacked := &io.LimitedReader{R: gz, N: maxRepoArchiveBytes}
+	unpacked := &io.LimitedReader{R: gz, N: maxRepoArchiveBytes + 1}
 	tr := tar.NewReader(unpacked)
 	for {
 		hdr, err := tr.Next()

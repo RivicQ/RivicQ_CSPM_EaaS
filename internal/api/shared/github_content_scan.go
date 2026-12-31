@@ -339,11 +339,14 @@ func maskSecret(s string) string {
 	return s[:4] + strings.Repeat("*", len(s)-8) + s[len(s)-4:]
 }
 
+// shellVariableRe matches a value that is only a variable name, like "$TOKEN".
+var shellVariableRe = regexp.MustCompile(`["']\$[A-Z_][A-Z0-9_]*["']$`)
+
 func isPlaceholderSecret(s string) bool {
 	l := strings.ToLower(s)
 	return strings.Contains(l, "${") ||
 		strings.Contains(l, "$(") || // filled in by the shell at run time
-		strings.Contains(l, `"$`) || // shell variable, not a value
+		shellVariableRe.MatchString(s) ||
 		strings.Contains(l, "0x0000000000") || // zero address, not a credential
 		strings.Contains(l, "secrets.") ||
 		strings.Contains(l, "replace_with") ||
