@@ -67,6 +67,8 @@ jobs:
       - name: Report findings after uploading the evidence
         if: steps.code.outputs.status == '1'
         run: |
+          jq -r '.runs[].results[] | "\(.level)\t\(.ruleId)\t\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine)")"' \
+            "$RUNNER_TEMP/snyk-code.sarif" | sort
           echo "::error::Snyk Code reported findings. Review the uploaded report."
           exit 1
 
