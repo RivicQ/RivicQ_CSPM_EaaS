@@ -1,87 +1,46 @@
-name: Check the two remaining dependency graphs without deployment
+name: Save the three verified dependency files once
 on:
   push:
     branches: [ci/pilot-go-validation-20261228]
     paths: ['.github/workflows/pilot-go-validation.yml']
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  validate:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {area: revenueos, name: revenueos}
-          - {area: integrations/convex, name: convex}
+  combine:
+    if: >-
+      github.repository == 'RivicQ/RivicQ_CSPM_EaaS' &&
+      github.actor == 'rivic-q' &&
+      github.event.before == '71879c2e4b1aeac34dc93fbd88aff24b302bc6f7' &&
+      github.run_attempt == '1'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: ${{ matrix.area }}
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cadc95c0220d02e3c74ca59daf204cab77b0c23b
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-      - name: Apply compatible security patches only
+          ref: fix/cspm-maintenance-workflows
+          fetch-depth: 90
+      - name: Check the source, run and artifact hashes before committing on the review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = a4d12f64c24a9449f21b2f92aa0d37aafcac93f7
-          if [[ "$PWD" == */revenueos ]]; then
-            npm update js-yaml --package-lock-only --ignore-scripts --no-audit --no-fund
-          else
-            npm pkg set 'overrides.convex.ws=^8.23.2'
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
-          git diff --stat -- package.json package-lock.json
-          git diff -- package.json package-lock.json | sed -n '1,140p'
-          npm ci --no-audit --no-fund
-          npm audit --audit-level=high
-          npm audit --omit=dev --audit-level=high
-          sha256sum package.json package-lock.json > "$RUNNER_TEMP/expected"
-      - name: Run RevenueOS checks without a live database or email
-        if: matrix.name == 'revenueos'
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/revenueos?schema=public
-        run: |
-          npm run db:generate
-          npm run typecheck
-          npm run lint
-          npm test
-          npm run build
-      - name: Check Convex scaffold imports and transpilation offline
-        if: matrix.name == 'convex'
-        run: |
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          import ts from 'typescript';
-          import {betterAuth} from 'better-auth';
-          import {convex} from '@convex-dev/better-auth/plugins';
-          import {getAuthConfigProvider} from '@convex-dev/better-auth/auth-config';
-          for (const fn of [betterAuth,convex,getAuthConfigProvider]) assert.equal(typeof fn, "function");
-          for (const file of fs.readdirSync('convex').filter(p=>p.endsWith('.ts'))) {
-            let r = ts.transpileModule(fs.readFileSync('convex/'+file,'utf8'), {fileName:file,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ESNext}});
-            assert.equal(r.diagnostics.length,0,file);
-          }
-          console.log('Convex scaffold imports and transpilation passed.');
-          JS
-      - name: Confirm manifests are unchanged by tests
-        run: |
-          sha256sum --check "$RUNNER_TEMP/expected"
-          cat "$RUNNER_TEMP/expected"
-          git diff --check
-          git hash-object package.json package-lock.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: checked-${{ matrix.name }}
-          retention-days: 2
-          path: |
-            ${{ matrix.area }}/package.json
-            ${{ matrix.area }}/package-lock.json
+          test "$(git rev-parse HEAD)" = cadc95c0220d02e3c74ca59daf204cab77b0c23b
+          test "$(gh api repos/RivicQ/RivicQ_CSPM_EaaS/actions/runs/52912740190 --jq '.conclusion+" "+.head_sha')" = "success 71879c2e4b1aeac34dc93fbd88aff24b302bc6f7"
+          for project in convex revenueos; do
+            gh run download 52912740190 --name "checked-$project" --dir "$RUNNER_TEMP/$project"
+          done
+          cp "$RUNNER_TEMP/revenueos/package-lock.json" revenueos/package-lock.json
+          cp "$RUNNER_TEMP/convex/package.json" "$RUNNER_TEMP/convex/package-lock.json" integrations/convex/
+          sha256sum -c <<'FILES'
+          4d76f101b58f404fc64176f71340191bc7ac01f201cfb57301f2ef3b951273eb  integrations/convex/package.json
+          28f50fb826157e8c9c81ba164d363781df1b80ac959871ae19ac21755981e69c  integrations/convex/package-lock.json
+          aee826202dd27a37ba48d98336755a3ba71ba11bc6b0ca5e0f0bd71f703cfc85  revenueos/package-lock.json
+          FILES
+          git add -- integrations/convex/package.json integrations/convex/package-lock.json revenueos/package-lock.json
+          test "$(git write-tree)" = a3046da8086d64a7fd53a47c6ca75e4f54c4e0fb
+          git config --local user.name RivicQ
+          git config --local user.email 248756958+rivic-q@users.noreply.github.com
+          git commit -m "fix: update ws and js-yaml in Convex and RevenueOS after dependency verification"
+          git push origin HEAD:refs/heads/fix/cspm-maintenance-workflows
