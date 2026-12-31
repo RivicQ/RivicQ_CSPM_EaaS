@@ -6,7 +6,7 @@ Branch: `feat/cspm-1-0-integrations`
 Starting commit: `ba8be73` (synced from `origin/main`)
 Live site: <https://rivicq.github.io/RivicQ_CSPM_EaaS/>
 
-Final commit hashes, push confirmation, deployment hash, and live URL evidence are recorded in the release delivery response and can be independently checked with `git log`, `git ls-remote origin refs/heads/feat/cspm-1-0-integrations`, and `git ls-remote origin refs/heads/gh-pages`.
+Released source commits through `f0dd783`; published `gh-pages` deployment `284a719` (`deploy: gh-pages f0dd783`). A later docs-only verification addendum does not change the Pages artifact. Remote state can be independently checked with `git ls-remote origin refs/heads/feat/cspm-1-0-integrations` and `git ls-remote origin refs/heads/gh-pages`; live results are recorded in section G.
 
 ## A. GitHub
 
@@ -64,10 +64,16 @@ Final commit hashes, push confirmation, deployment hash, and live URL evidence a
 
 1. **Snyk hosted verification** — run the updated Snyk workflow with repository credentials, inspect high-severity Code/dependency/IaC/container findings, remediate or document exceptions. Dependency: `SNYK_TOKEN` and GitHub workflow access.
 2. **Gosec triage** — review 75 findings and either fix or record owned waivers/rationale. Dependency: owner review of non-crypto random/integer-conversion paths.
-3. **Live deployment verification** — after publishing the release commit, compare `gh-pages` head, run cache-busted HTTP/Playwright checks against the live URL, and record the deployed SHA in the final delivery response. Dependency: SSH/token push access and GitHub Pages build propagation.
-4. **Hosted product flows** — exercise live API/login, enterprise entitlements, connectors, beta intake, and Stripe activation in an environment with PostgreSQL, API URL, and provider credentials. Dependency: deployed infrastructure and customer/provider accounts.
-5. **Dynamic deep links** — if arbitrary asset or module ids must return HTTP 200 rather than 404 fallback, the host needs rewrite infrastructure or a server-rendered shell; static Pages cannot know unknown ids at build time.
+3. **Hosted product flows** — exercise live API/login, enterprise entitlements, connectors, beta intake, and Stripe activation in an environment with PostgreSQL, API URL, and provider credentials. Dependency: deployed infrastructure and customer/provider accounts.
+4. **Dynamic deep links** — if arbitrary asset or module ids must return HTTP 200 rather than 404 fallback, the host needs rewrite infrastructure or a server-rendered shell; static Pages cannot know unknown ids at build time.
+
+## G. Release verification (completed 2026-12-31)
+
+- **Source push:** `feat/cspm-1-0-integrations` pushed to `git@github.com:RivicQ/RivicQ_CSPM_EaaS.git` at `f0dd783` (commits `16a6aae`, `ae9e7d4`, `eca1637`, `f0dd783` on top of `ba8be73`; a docs-only addendum follows this report update). Targeted Gitleaks scan of the 4-commit range reported no leaks.
+- **Published artifact:** `SKIP_BUILD=1 bash scripts/deploy-gh-pages.sh` reused the verified 210-check composite build and published `gh-pages` commit `284a719` (`deploy: gh-pages f0dd783`), confirmed via `git ls-remote origin refs/heads/gh-pages`. GitHub Pages propagation caused the newly added `/modules/`, `/modules/ai-security/`, and `/logout/` entries to return 404 briefly, then 200 on the next check.
+- **Live HTTP/Playwright verification:** cache-busted checks against <https://rivicq.github.io/RivicQ_CSPM_EaaS/> reproduced the local result: 35 public/static routes all HTTP 200 with 0 console/page/request errors and 0 broken anchors/images; 52 app routes with 51 HTTP 200 → `/login` and the single expected `/assets/demo-asset/` 404 fallback; 34-route demo console all HTTP 200 with 0 errors, 0 bad API responses, and one `h1` each; responsive 18/18 across 390/768/1440 widths.
+- **Coverage of the live check:** the engineering docs under `docs/engineering/` are repository evidence and are not copied into the Pages artifact, so publishing this addendum does not require a new `gh-pages` deployment.
 
 ## Verdict
 
-The static website/console cleanup, local QA, documentation, and evidence are complete for the stated scope. Production security clearance and live hosted product flows remain gated on credentials/environments listed above; they are not represented as complete.
+The static website/console cleanup, local QA, documentation, screenshot evidence, release push, `gh-pages` deployment, and live URL verification are complete for the stated scope. Production security clearance and live hosted product flows remain gated on credentials/environments listed above; they are not represented as complete.

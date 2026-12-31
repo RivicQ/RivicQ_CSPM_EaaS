@@ -35,6 +35,7 @@ This is an unreleased engineering batch on the feature branch, not a claim of a 
 - Web: `npm run type-check`, `npm run lint` (0 errors, 1 pre-existing warning), Jest **27 suites / 79 tests**, Vite build.
 - Composite: build + **210 verification checks**.
 - Browser: 35-route public/static sweep 0 errors; 52-route unauthenticated app sweep (dynamic asset 404 fallback expected); 34-route demo console sweep 0 errors; responsive 18/18 at 390/768/1440 px.
+- Live: source `f0dd783` pushed and deployed to `gh-pages` `284a719`; after GitHub Pages propagation, the live site reproduced the same 35/52/34/18 sweep results (0 errors, 0 bad demo API responses).
 - Security: npm audits 0 vulnerabilities in all observed JS projects; local gosec remains open with 75 findings for triage; hosted Snyk results unverified.
 
 ## Upgrade and operator notes

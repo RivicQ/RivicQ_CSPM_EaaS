@@ -62,7 +62,16 @@ Command: Playwright helper at viewports 390×844 (mobile), 768×1024 (tablet), a
 - **18/18 checks passed:** HTTP 200, exactly one `h1`, 0 console/page/request errors, `scrollWidth === viewport width`, and no non-fixed overflowing element detected.
 - Screenshot evidence includes desktop/mobile homepage, pricing, beta, maps, animation, and dark/light pairs for contact, maps, product/CSPM, and request-demo — see [website-redesign/DELIVERY_REPORT.md](website-redesign/DELIVERY_REPORT.md).
 
-## 6. Remaining route limitations
+## 6. Live deployment recheck (2026-12-31)
+
+- Published source `f0dd783` to `gh-pages` commit `284a719`; confirmed with `git ls-remote origin refs/heads/gh-pages`. GitHub Pages propagation made the newly added direct routes return 404 briefly; after propagation, `/modules/`, `/modules/ai-security/`, and `/logout/` returned HTTP 200.
+- Re-ran the public/static, app, demo-console, and responsive Playwright helpers against <https://rivicq.github.io/RivicQ_CSPM_EaaS/> with live HTTP checks:
+  - **35 public/static routes:** all HTTP 200, 0 console/page/request errors, 0 broken anchors/images (same expected vendor ReDoc/raw-markdown `h1` exceptions).
+  - **52 app routes without session:** 51 HTTP 200 redirecting to `/login`; `/assets/demo-asset/` returns the expected HTTP 404 fallback.
+  - **34 demo console routes:** all HTTP 200, 0 console/page/request errors, 0 bad API responses, one `h1` each, 34 routes rendered in gated/demo state as designed.
+  - **Responsive 18/18:** pass at 390×844, 768×1024, and 1440×900 with no overflow or errors.
+
+## 7. Remaining route limitations
 
 - Dynamic `/assets/:id` URLs for arbitrary ids and unknown `/modules/:id` values cannot be pre-rendered statically; they render the SPA fallback through `404.html` with HTTP 404.
 - `/logout/` is a public manifest route and resolves, but actual session termination requires the live auth backend or client session logic.

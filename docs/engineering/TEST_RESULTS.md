@@ -29,6 +29,7 @@ Environment: macOS (darwin, arm64), Go 1.26.12, Node v26.7.0, npm 11.19.0, Playw
 | Responsive checks | Playwright at 390×844, 768×1024, 1440×900 on 6 key public/auth pages | **Pass** — 18/18, no horizontal overflow, 0 errors |
 | Screenshot capture | Playwright against current local build | **Pass** — 16 refreshed/added `after-*` JPEGs, 0 page console errors |
 | Workflow YAML parse | Python PyYAML load of `pages.yml` and `snyk-security.yml` | **Pass (syntax only)** — `actionlint` not installed |
+| Live deployment sweeps (35 public/static, 52 app, 34 demo console, 18 responsive) | Playwright against <https://rivicq.github.io/RivicQ_CSPM_EaaS/> after `gh-pages` deployment `284a719` | **Pass** — same results as local; newly added `/modules/`, `/modules/ai-security/`, `/logout/` returned 200 after Pages propagation |
 | Hosted Snyk/GitHub security APIs | Requires credentials | **Blocked / not verified** |
 
 ## 2. Comparison with prior reported baseline
@@ -58,4 +59,4 @@ No tests were weakened or removed to reach these counts. The new suite (`web/src
 - `gosec` findings are open and need triage; no waivers were added.
 - Live external cloud connectors, SSO/SAML, hosted EaaS, Stripe entitlement activation, and production PostgreSQL were not exercised because they need deployed infrastructure or customer credentials.
 - `TestServersHealthy` skipped because no OSS/Enterprise servers were started for the integration run.
-- Deployment/live URL verification is a release step separate from these local results; it is recorded in the release delivery report/final response.
+- Deployment/live URL verification is complete for this pass: source `f0dd783` is pushed and deployed as `gh-pages` commit `284a719`; cache-busted live rechecks after GitHub Pages propagation matched the local sweeps (35 public/static with 0 errors, 51/52 app HTTP 200 plus expected dynamic fallback, 34 demo console with 0 errors/0 bad responses, responsive 18/18). See `FINAL_ENGINEERING_REPORT.md` section G.

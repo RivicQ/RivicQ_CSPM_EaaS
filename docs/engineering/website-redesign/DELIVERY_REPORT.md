@@ -3,7 +3,7 @@
 Repository: `RivicQ/RivicQ_CSPM_EaaS`
 Branch: `feat/cspm-1-0-integrations`
 Base commit: `ba8be73` (contains earlier redesign commits `b05e66d`, `c405b7d`, `846942f`)
-Current pass: engineering cleanup, console/static-demo hardening, final QA and refreshed evidence on top of `ba8be73`. Final commit hashes and deployment SHA are recorded in the release delivery response.
+Current pass: engineering cleanup, console/static-demo hardening, final QA and refreshed evidence on top of `ba8be73`; source commits through `f0dd783` pushed, `gh-pages` deployment `284a719` built from that source. A later docs-only verification addendum does not change the published artifact.
 Live site: <https://rivicq.github.io/RivicQ_CSPM_EaaS/>
 
 ## 1. Objective and scope
@@ -164,9 +164,9 @@ All after images were regenerated from the current `web/build` composite with Pl
 Commits on `feat/cspm-1-0-integrations`:
 
 1. Earlier base history (included in `ba8be73`): `b05e66d` — public one-product homepage and honest access paths; `c405b7d` — redesign evidence/build inputs; `846942f` — direct SPA route entries; plus the earlier delivery report commit.
-2. Current pass on top of `ba8be73`: code/workflow/console cleanup, screenshot refresh, and engineering documentation. Final hashes and push confirmation are in the release delivery response.
+2. Current pass on top of `ba8be73` (pushed to `origin/feat/cspm-1-0-integrations`): `16a6aae` web demo/auth fixes, `ae9e7d4` route manifest/build checks, `eca1637` workflow hardening, `f0dd783` engineering docs/screenshots/report refresh. A subsequent docs-only verification addendum records the live evidence below.
 
-Deployment: `.github/workflows/pages.yml` now runs on push to `main` and manual `workflow_dispatch`, building and verifying before publishing. The release deployment is performed from the verified feature-branch commit with `scripts/deploy-gh-pages.sh` when GitHub API/token access is unavailable; the live site is verified independently with cache-busted HTTP and browser checks, and the deployed `gh-pages` SHA is recorded in the release delivery response.
+Deployment: `.github/workflows/pages.yml` now runs on push to `main` and manual `workflow_dispatch`, building and verifying before publishing. The release deployment was performed from verified source `f0dd783` with `SKIP_BUILD=1 bash scripts/deploy-gh-pages.sh`, producing `gh-pages` commit `284a719` (`deploy: gh-pages f0dd783`). Live verification after GitHub Pages propagation reproduced the local sweeps against <https://rivicq.github.io/RivicQ_CSPM_EaaS/>: 35 public/static routes with 0 errors, 52 app routes (51 HTTP 200 → login plus the expected dynamic fallback), 34 demo console routes with 0 errors / 0 bad API responses, and 18/18 responsive checks.
 
 Remaining limitations (unchanged, stated honestly on the site/docs):
 
@@ -176,4 +176,4 @@ Remaining limitations (unchanged, stated honestly on the site/docs):
 - **Enterprise:** contract-only, no self-serve checkout; production Enterprise remains blocked by external configuration per `PUBLIC_STATUS_NEXT_MOVE`.
 - **GitHub Pages SPA:** 73 known static routes are pre-rendered with HTTP 200 entries; arbitrary `/assets/:id`, unknown module ids, and unknown paths still use `404.html` (SPA renders, HTTP 404).
 - **Security tooling:** hosted Snyk/code-scanning results were not verifiable without credentials; local gosec findings remain open for triage. See `docs/engineering/SECURITY_REVIEW.md`.
-- **Live verification:** local build success is not deployment proof; check the final delivery response for the `gh-pages` commit and live URL verification results.
+- **Live verification:** completed 2026-12-31 against `gh-pages` `284a719`; the live browser/HTTP results match the local composite build and are recorded in section 19 and `docs/engineering/FINAL_ENGINEERING_REPORT.md`. GitHub Pages propagation caused newly added direct routes to return 404 briefly before becoming 200.
