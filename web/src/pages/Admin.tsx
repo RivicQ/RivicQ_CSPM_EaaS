@@ -20,7 +20,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { AdminPanelSettings, Key, People, Policy, Webhook } from '@mui/icons-material';
+import { AdminPanelSettings, Key, People, PersonAdd, Policy, Webhook } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import { isPaidEdition } from '../config/editions';
 import { WORKSPACE_ROLES, WorkspaceRole } from '../auth/roles';
@@ -29,7 +29,14 @@ import PageFrame from '../components/PageFrame';
 import { GlassCard } from '../components/ui';
 import { EmptyState } from '../components/ui';
 
-type WorkspaceUser = { id: string; name: string; email: string; role: string };
+type WorkspaceUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  email_verified?: boolean;
+  disabled?: boolean;
+};
 
 const LABELED_DEMO_USERS: WorkspaceUser[] = [
   { id: 'demo-operator', name: 'Demo operator', email: 'demo-ciso@demo.rivicq.local', role: 'operator' },
@@ -52,6 +59,12 @@ const Admin: React.FC = () => {
   const [sso, setSso] = React.useState<any[]>([]);
   const [ssoNote, setSsoNote] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [inviteDialog, setInviteDialog] = React.useState(false);
+  const [inviteName, setInviteName] = React.useState('');
+  const [inviteEmail, setInviteEmail] = React.useState('');
+  const [inviteRole, setInviteRole] = React.useState<WorkspaceRole>('viewer');
+  const [inviteToken, setInviteToken] = React.useState('');
+  const [inviteNote, setInviteNote] = React.useState('');
   const [keyDialog, setKeyDialog] = React.useState(false);
   const [keyName, setKeyName] = React.useState('CI policy gate');
   const [newKey, setNewKey] = React.useState('');
@@ -147,6 +160,42 @@ const Admin: React.FC = () => {
     }
   };
 
+  const inviteUser = async () => {
+    setActionError('');
+    setBusy(true);
+    try {
+      const resp = await authService.inviteWorkspaceUser({
+        name: inviteName,
+        email: inviteEmail,
+        role: inviteRole,
+      });
+      setInviteToken(resp.data?.invite_token || '');
+      setInviteNote(resp.data?.message || 'Deliver this single-use token through an approved channel.');
+      setInviteDialog(false);
+      setInviteName('');
+      setInviteEmail('');
+      setInviteRole('viewer');
+      await loadUsers();
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error || 'Invitation failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setUserDisabled = async (id: string, disabled: boolean) => {
+    setActionError('');
+    setBusy(true);
+    try {
+      await authService.updateWorkspaceUser(id, { disabled });
+      await loadUsers();
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error || 'Unable to update account state');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const createKey = async () => {
     setActionError('');
     setBusy(true);
@@ -222,11 +271,28 @@ const Admin: React.FC = () => {
         {tab === 0 && (
           <GlassCard>
             <Stack spacing={2}>
-              <Typography variant="subtitle1" fontWeight={700}>Workspace members</Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Typography variant="subtitle1" fontWeight={700}>Workspace members</Typography>
+                <Button
+                  variant="contained"
+                  startIcon={<PersonAdd />}
+                  disabled={isDemo || !backendReachable || busy}
+                  onClick={() => setInviteDialog(true)}
+                >
+                  Invite member
+                </Button>
+              </Stack>
               {usersNote && <Alert severity="info">{usersNote}</Alert>}
               {usersError && <Alert severity="error">{usersError}</Alert>}
+              {inviteToken && (
+                <Alert severity="warning">
+                  {inviteNote} Copy this token now — it is shown once:
+                  <Box component="code" sx={{ display: 'block', mt: 1, wordBreak: 'break-all' }}>{inviteToken}</Box>
+                  <Button size="small" sx={{ mt: 1 }} onClick={() => setInviteToken('')}>Dismiss</Button>
+                </Alert>
+              )}
               {users.length === 0 && !usersError ? (
-                <EmptyState title="No users" description="Register an account or seed bootstrap users on the API." />
+                <EmptyState title="No users" description="Register an account or invite a workspace member." />
               ) : (
                 <Table size="small">
                   <TableHead>
@@ -234,6 +300,8 @@ const Admin: React.FC = () => {
                       <TableCell>Name</TableCell>
                       <TableCell>Email</TableCell>
                       <TableCell>Role</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell align="right">Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -254,6 +322,24 @@ const Admin: React.FC = () => {
                               <MenuItem key={role} value={role}>{role}</MenuItem>
                             ))}
                           </TextField>
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={row.disabled ? 'Disabled' : row.email_verified === false ? 'Invited' : 'Active'}
+                            color={row.disabled ? 'default' : row.email_verified === false ? 'warning' : 'success'}
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={busy || isDemo || !backendReachable || row.id === user?.id}
+                            onClick={() => setUserDisabled(row.id, !row.disabled)}
+                          >
+                            {row.disabled ? 'Enable' : 'Disable'}
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -412,6 +498,36 @@ const Admin: React.FC = () => {
           </GlassCard>
         )}
       </Stack>
+
+      <Dialog open={inviteDialog} onClose={() => setInviteDialog(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Invite workspace member</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField label="Full name" fullWidth value={inviteName} onChange={(e) => setInviteName(e.target.value)} />
+            <TextField label="Work email" type="email" fullWidth value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+            <TextField
+              select
+              label="Role"
+              fullWidth
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+            >
+              {WORKSPACE_ROLES.map((role) => (
+                <MenuItem key={role} value={role}>{role}</MenuItem>
+              ))}
+            </TextField>
+            <Alert severity="info">
+              No transactional email provider is configured. The API returns a single-use invitation token for the operator to deliver through an approved channel.
+            </Alert>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setInviteDialog(false)}>Cancel</Button>
+          <Button variant="contained" disabled={busy || !inviteName || !inviteEmail} onClick={inviteUser}>
+            Create invite
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={keyDialog} onClose={() => setKeyDialog(false)} fullWidth maxWidth="sm">
         <DialogTitle>Create API key</DialogTitle>

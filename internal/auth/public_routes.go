@@ -35,6 +35,7 @@ var PublicRoutes = []PublicRoute{
 	{Method: http.MethodPost, Path: "/auth/reset-password"},
 	{Method: http.MethodGet, Path: "/auth/verify-email"},
 	{Method: http.MethodPost, Path: "/auth/verify-email"},
+	{Method: http.MethodPost, Path: "/auth/accept-invite"},
 	{Method: http.MethodGet, Path: "/auth/editions"},
 	{Method: http.MethodGet, Path: "/auth/providers"},
 	{Method: http.MethodGet, Path: "/auth/demo"},

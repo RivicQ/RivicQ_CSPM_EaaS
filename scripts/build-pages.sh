@@ -41,6 +41,13 @@ npx --yes redoc-cli@0.13.21 bundle docs/openapi.yaml -o web/build/api/index.html
 echo "==> SPA fallback (404.html)"
 cp web/build/index.html web/build/404.html
 
+echo "==> Direct SPA route entries (HTTP 200 on GitHub Pages deep links)"
+for route in pricing beta request-demo contact maps dashboard login register demo enterprise \
+  product product/cspm cbom pqc security ibm; do
+  mkdir -p "web/build/${route}"
+  cp web/build/index.html "web/build/${route}/index.html"
+done
+
 echo "==> Building RivicQ Graph (fabric/)"
 ( cd fabric && npm ci --no-audit --no-fund --prefer-offline && npm run build )
 
@@ -61,7 +68,7 @@ cp docs/quantum-sdk.md docs/plugin-development.md docs/security-intelligence.md 
    docs/PLATFORM.md docs/DESIGN_SYSTEM.md docs/CORE_ENGINE.md docs/ENGINEERING_AUDIT.md \
    docs/OPS_RUNBOOK.md docs/ROADMAP.md docs/QISKIT_PIPELINE.md docs/ARCHITECTURE.md \
    docs/CLIENT_ARCHITECTURE.md docs/BOM_FRAMEWORK.md docs/UX_DESIGN.md docs/CONTACT.md \
-   docs/PQC_MIGRATION.md docs/editions.md \
+   docs/PQC_MIGRATION.md docs/editions.md docs/RENDER.md \
    docs/IMPLEMENTATION_STATUS.md docs/DEMO_RUNBOOK.md docs/PILOT_ACCEPTANCE_CRITERIA.md \
    docs/PILOT_READINESS.md docs/PILOT_ONBOARDING.md docs/CAPABILITIES.yaml \
    docs/PRODUCTION_READINESS.md docs/SECURITY_FINDINGS.md \
@@ -71,8 +78,22 @@ cp docs/quantum-sdk.md docs/plugin-development.md docs/security-intelligence.md 
    docs/PRD_TRACEABILITY_MATRIX.md web/build/docs/
 cp docs/CAPABILITIES.yaml web/build/capabilities.yaml
 cp docs/ux/*.md web/build/docs/ux/ 2>/dev/null || true
-cp docs/contact.html docs/read.html docs/index.html web/build/docs/
-cp docs/assets/horizon-docs.css docs/assets/theme.js docs/assets/rivicq-mark.svg docs/assets/rivicq-mark.png web/build/docs/assets/
+cp docs/contact.html docs/index.html web/build/docs/
+# Cloudflare's script-src allows only first-party scripts. Bundle the parser
+# already installed by npm ci from web/package-lock.json, with its license.
+cp web/node_modules/marked/lib/marked.umd.js web/build/docs/assets/marked.umd.js
+cp web/node_modules/marked/LICENSE.md web/build/docs/assets/marked-LICENSE.md
+python3 - <<'PY'
+from pathlib import Path
+reader = Path("docs/read.html").read_text(encoding="utf-8")
+cdn = 'src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"'
+if reader.count(cdn) != 1:
+    raise SystemExit("Expected one Marked script reference in the docs source")
+reader = reader.replace(cdn, 'src="assets/marked.umd.js"')
+Path("web/build/docs/read.html").write_text(reader, encoding="utf-8")
+PY
+cp docs/assets/horizon-docs.css docs/assets/theme.js docs/assets/rivicq-mark.svg docs/assets/rivicq-mark.png \
+   docs/assets/purify.min.js docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/
 cp DATASETS.md LEGAL.md PRIVACY.md TRADEMARKS.md NOTICE CONTRIBUTING.md SECURITY.md web/build/docs/
 cp docs/sdks/README.md docs/sdks/rust.md docs/sdks/python.md docs/sdks/typescript.md \
    docs/sdks/java.md docs/sdks/dotnet.md web/build/docs/sdks/

@@ -1,0 +1,188 @@
+{
+  "agility_demo": {
+    "agility_score": 50,
+    "dependencies": [
+      "Hybrid classical + ML-KEM (KEM) and/or ML-DSA (signatures); SLH-DSA where stateless hash signatures are required",
+      "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security",
+      "Already on a NIST PQC (or hybrid) primitive"
+    ],
+    "engine": "rivicq-qiskit-agility",
+    "note": "Deterministic crypto-agility planning aid using the local Qiskit-aligned taxonomy. Not a certification and not an IBM Quantum hardware result.",
+    "summary": {
+      "broken_classical": 0,
+      "grover_marginal": 1,
+      "pqc_ready": 1,
+      "quantum_safe": 3,
+      "shor_vulnerable": 2,
+      "unclassified": 0,
+      "unique_algorithms": 6
+    },
+    "unsupported": [],
+    "waves": [
+      {
+        "dependencies": [
+          "Hybrid classical + ML-KEM (KEM) and/or ML-DSA (signatures); SLH-DSA where stateless hash signatures are required"
+        ],
+        "items": [
+          {
+            "action": "Hybrid classical + ML-KEM (KEM) and/or ML-DSA (signatures); SLH-DSA where stateless hash signatures are required",
+            "algorithm": "RSA-2048",
+            "attack_class": "shor",
+            "quantum_safe": false
+          },
+          {
+            "action": "Hybrid classical + ML-KEM (KEM) and/or ML-DSA (signatures); SLH-DSA where stateless hash signatures are required",
+            "algorithm": "ECDSA-P256",
+            "attack_class": "shor",
+            "quantum_safe": false
+          }
+        ],
+        "name": "Migrate Shor-vulnerable public-key cryptography",
+        "priority": "P0",
+        "rationale": "Public-key primitives exposed to Shor's algorithm and harvest-now-decrypt-later risk.",
+        "wave": 2
+      },
+      {
+        "dependencies": [
+          "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security"
+        ],
+        "items": [
+          {
+            "action": "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security",
+            "algorithm": "AES-128",
+            "attack_class": "grover",
+            "quantum_safe": false
+          }
+        ],
+        "name": "Strengthen symmetric/hash margin",
+        "priority": "P1",
+        "rationale": "Symmetric/hash primitives below the preferred quantum security margin.",
+        "wave": 3
+      },
+      {
+        "dependencies": [
+          "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security",
+          "Already on a NIST PQC (or hybrid) primitive"
+        ],
+        "items": [
+          {
+            "action": "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security",
+            "algorithm": "AES-256",
+            "attack_class": "grover",
+            "quantum_safe": true
+          },
+          {
+            "action": "Use AES-256 / SHA-384+ so Grover still leaves classical-equivalent security",
+            "algorithm": "SHA-256",
+            "attack_class": "grover",
+            "quantum_safe": true
+          },
+          {
+            "action": "Already on a NIST PQC (or hybrid) primitive",
+            "algorithm": "ML-KEM-768",
+            "attack_class": "pqc",
+            "quantum_safe": true
+          }
+        ],
+        "name": "Maintain PQC-ready and Grover-safe primitives",
+        "priority": "P3",
+        "rationale": "Already PQC or Grover-safe at the recorded key size; monitor and evidence.",
+        "wave": 4
+      }
+    ]
+  },
+  "cbom_validation_demo": {
+    "errors": [],
+    "spec_version": "1.6",
+    "summary": {
+      "algorithms": {
+        "ML-KEM": 1,
+        "RSA": 1
+      },
+      "components": 2,
+      "crypto_components": 2,
+      "pqc_ready": 1,
+      "quantum_vulnerable": 1
+    },
+    "valid": true,
+    "warnings": []
+  },
+  "command": "python scripts/quantum_benchmark.py --shots 2048 --seed 7",
+  "engine": "rivicq-quantum-benchmark",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "python": "3.13.18",
+    "qiskit": "2.6.3",
+    "qiskit_aer": "0.18.4"
+  },
+  "experiments": {
+    "all_passed": true,
+    "backend": "qiskit-aer-simulator",
+    "engine": "rivicq-qiskit-experiments",
+    "note": "Local Qiskit Aer simulation for algorithm research and education. Not IBM Quantum hardware; not an attack on production cryptography.",
+    "results": [
+      {
+        "available": true,
+        "backend": "qiskit-aer-simulator",
+        "correlated_fraction": 1.0,
+        "counts": {
+          "00": 1006,
+          "11": 1042
+        },
+        "expected": "|00> or |11> with probability 1.0",
+        "name": "bell",
+        "passed": true,
+        "seed": 7,
+        "shots": 2048
+      },
+      {
+        "available": true,
+        "backend": "qiskit-aer-simulator",
+        "counts": {
+          "1011": 2048
+        },
+        "expected": "hidden string with probability 1.0 using a single oracle query",
+        "name": "bernstein_vazirani",
+        "passed": true,
+        "recovered": "1011",
+        "recovered_fraction": 1.0,
+        "secret": "1011",
+        "seed": 8,
+        "shots": 2048
+      },
+      {
+        "available": true,
+        "backend": "qiskit-aer-simulator",
+        "classical_random_baseline": 0.125,
+        "counts": {
+          "000": 23,
+          "001": 13,
+          "010": 14,
+          "011": 16,
+          "100": 22,
+          "101": 1927,
+          "110": 18,
+          "111": 15
+        },
+        "expected": "marked target amplified above the uniform 1/2^n baseline",
+        "iterations": 2,
+        "n_qubits": 3,
+        "name": "grover",
+        "passed": true,
+        "seed": 9,
+        "shots": 2048,
+        "success_probability": 0.940918,
+        "target": "101"
+      }
+    ],
+    "seed": 7,
+    "shots": 2048,
+    "versions": {
+      "qiskit": "2.6.3",
+      "qiskit_aer": "0.18.4"
+    }
+  },
+  "generated_at": "2026-12-29T13:46:49Z",
+  "note": "Local Qiskit Aer simulation for algorithm research and education. Not IBM Quantum hardware; not an attack on production cryptography.",
+  "passed": true
+}

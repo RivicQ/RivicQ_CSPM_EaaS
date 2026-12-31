@@ -2,7 +2,7 @@
 
 Honest snapshot of what RivicQ ships today for operators who need **open-source scanning**, **enterprise control-plane audits**, and **scores**. This is not a certification.
 
-> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
+> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
 **Scope:** everything in the Community/Enterprise tables, scores, demo, and API lists on this page describes the **CSPM product only**. The standalone EaaS build on `main` is a separate product surface, documented in [EaaS below](#eaas--standalone-product-surface-not-cspm); it is not production-ready, is not hosted, and is excluded from the CSPM scores and pilot/production claims.
 
@@ -135,14 +135,16 @@ These routes are unauthenticated marketing pages on the same nebula chrome as Ho
 
 | Path | Page |
 |---|---|
-| `/` | Home — assessment hero + public scan |
+| `/` | One-product homepage: problem → platform → walkthrough → modules → showcase → cloud/enterprise → diagrams → open source → journey → pricing → beta → console → CTA |
 | `/product` | Product |
 | `/product/cspm` | CSPM (does not replace console `/cspm`) |
 | `/cbom` | CBOM |
 | `/pqc` | Post-quantum |
 | `/enterprise` | Enterprise |
 | `/security` | Security (does not replace console `/security/api`) |
-| `/pricing` | List prices — checkout is not live |
+| `/pricing` | List prices (EUR) + Stripe-hosted payment link; server billing is still the `not_configured` stub |
+| `/beta` | Beta access request — validates locally and prepares a `sales@rivicq.com` email unless `REACT_APP_EAAS_API_URL` is configured |
+| `/maps` | System maps and architecture diagrams (Archify) |
 | `/request-demo` | Lead form or `mailto:sales@rivicq.com` on Pages |
 | `/ibm` | IBM Partner Plus readiness (no IBM APIs) |
 | `/contact` | Five public desks |

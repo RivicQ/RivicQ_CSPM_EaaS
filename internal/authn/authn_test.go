@@ -481,3 +481,102 @@ func TestLoadConfigDefaultTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateBootstrapIdentity(t *testing.T) {
+	cases := []struct {
+		name, email, password string
+		wantErr               bool
+	}{
+		{"valid", "ops@example.com", "Pilot-Operator-Passphrase-42!", false},
+		{"empty email", "", "Pilot-Operator-Passphrase-42!", true},
+		{"empty password", "ops@example.com", "", true},
+		{"published email", "admin@rivicq.local", "Pilot-Operator-Passphrase-42!", true},
+		{"published password", "ops@example.com", "Rivicq-Bootstrap-ChangeMe-2026!", true},
+		{"weak password", "ops@example.com", "short", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateBootstrapIdentity(tc.email, tc.password)
+			if tc.wantErr && err == nil {
+				t.Fatal("expected error")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestSeedBootstrapRejectsPublishedDefault(t *testing.T) {
+	svc, _, _ := newTestService(t, func(c *Config) {
+		c.BootstrapPassword = "Rivicq-Bootstrap-ChangeMe-2026!"
+	})
+	if err := svc.SeedBootstrap(context.Background()); err == nil {
+		t.Fatal("published bootstrap password must be rejected")
+	}
+}
+
+func TestSeedBootstrapForcesRotationUntilPasswordChange(t *testing.T) {
+	svc, store, _ := newTestService(t, func(c *Config) {
+		c.ForceBootstrapPasswordChange = true
+	})
+	ctx := context.Background()
+	if err := svc.SeedBootstrap(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := store.GetUserByEmail(ctx, "admin@rivicq.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.MustChangePassword {
+		t.Fatal("new bootstrap admin must be flagged for password change")
+	}
+	pair, err := svc.Login(ctx, "admin@rivicq.local", "BootstrapPass123!", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pair.User == nil || !pair.User.MustChangePassword {
+		t.Fatal("login response must expose the forced-change state")
+	}
+	if err := svc.ChangePassword(ctx, u.ID, "BootstrapPass123!", "Pilot-Operator-Passphrase-42!"); err != nil {
+		t.Fatal(err)
+	}
+	u, err = store.GetUserByEmail(ctx, "admin@rivicq.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.MustChangePassword {
+		t.Fatal("successful password change must clear the forced-change state")
+	}
+}
+
+func TestSeedBootstrapMarksExistingPublishedDefaultForRotation(t *testing.T) {
+	svc, store, _ := newTestService(t, func(c *Config) {
+		c.ForceBootstrapPasswordChange = true
+	})
+	ctx := context.Background()
+	hash, err := HashPassword("Rivicq-Bootstrap-ChangeMe-2026!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateUser(ctx, &User{
+		ID:           "existing-bootstrap",
+		TenantID:     "tenant-1",
+		Email:        "admin@rivicq.local",
+		Name:         "Administrator",
+		Role:         RoleAdmin,
+		PasswordHash: hash,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SeedBootstrap(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := store.GetUserByEmail(ctx, "admin@rivicq.local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.MustChangePassword {
+		t.Fatal("existing published-default account must be flagged for rotation")
+	}
+}

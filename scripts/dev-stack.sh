@@ -16,6 +16,7 @@ if [[ ! -f .env ]]; then
   cp .env.example .env
   echo "Created .env from .env.example"
 fi
+bash scripts/ensure-dev-env.sh .env
 
 set -a
 # shellcheck disable=SC1091

@@ -51,7 +51,7 @@ const RequestDemo: React.FC = () => {
         <Typography sx={archifyEyebrowSx}>
           Sales · RivicQ GmbH · Berlin
         </Typography>
-        <Typography sx={{ fontFamily: ARCHIFY_FONTS.title, fontSize: { xs: '2rem', md: '2.6rem' }, fontWeight: 500, letterSpacing: '-0.04em', color: 'text.primary', mt: 1 }}>
+        <Typography component="h1" sx={{ fontFamily: ARCHIFY_FONTS.title, fontSize: { xs: '2rem', md: '2.6rem' }, fontWeight: 500, letterSpacing: '-0.04em', color: 'text.primary', mt: 1 }}>
           Request an enterprise demo
         </Typography>
         <Typography sx={{ color: 'text.secondary', mt: 1.5, mb: 3 }}>
@@ -83,7 +83,7 @@ const RequestDemo: React.FC = () => {
                 ))}
               </TextField>
               <Button type="submit" variant="contained" size="large" disabled={loading} sx={{ borderRadius: 999, bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}>
-                {loading ? 'Sending…' : backendReachable ? 'Submit request' : 'Email sales@'}
+                {loading ? 'Sending…' : backendReachable ? 'Submit request' : 'Email sales@rivicq.com'}
               </Button>
               <Button component="a" href={ZOHO_BOOKINGS_URL} target="_blank" rel="noopener noreferrer" variant="outlined" size="large" sx={{ borderRadius: 999 }}>
                 Book a call

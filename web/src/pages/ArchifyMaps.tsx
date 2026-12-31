@@ -4,6 +4,7 @@ import PublicShell from '../components/brand/PublicShell';
 import ArchifySystemMaps from '../components/brand/ArchifySystemMaps';
 import { ARCHIFY_DIAGRAMS_HUB } from '../data/archifyDiagrams';
 import { ARCHIFY_FONTS, NEBULA, archifyAuraLayersSx, archifyEyebrowSx } from '../theme/nebulaSurfaces';
+import { websiteCtaSx } from '../theme/websiteChrome';
 
 const ArchifyMaps: React.FC = () => (
   <PublicShell>
@@ -25,7 +26,7 @@ const ArchifyMaps: React.FC = () => (
             lineHeight: 1.05,
           }}
         >
-          System maps from archify/site/index.html
+          System maps and architecture diagrams.
         </Typography>
         <Typography sx={{ color: NEBULA.muted, maxWidth: '62ch', mb: 3, lineHeight: 1.65 }}>
           The gallery below mirrors the Archify product maps. Embeds use{' '}
@@ -39,13 +40,11 @@ const ArchifyMaps: React.FC = () => (
             rel="noopener noreferrer"
             variant="contained"
             sx={{
+              ...websiteCtaSx,
               borderRadius: '10px',
-              bgcolor: '#fff',
-              color: '#0a0b0d',
               fontWeight: 600,
               textTransform: 'none',
               minHeight: 44,
-              '&:hover': { bgcolor: NEBULA.accent, color: '#fff' },
             }}
           >
             Open Archify gallery

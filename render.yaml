@@ -23,10 +23,20 @@ services:
     autoDeploy: true
     healthCheckPath: /readyz
     envVars:
+      - key: CRYPTOBOM_ENV
+        value: production
+      # One console page makes about ten API calls, so 100/min is too tight.
+      - key: CRYPTOBOM_RATE_LIMIT
+        value: "600"
+      - key: DEMO_MODE
+        value: "false"
+      # Read-only token for repository scans; Render prompts for it.
+      - key: GITHUB_TOKEN
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: AUTH_BOOTSTRAP_EMAIL
-        value: admin@demo.rivicq.local
+        sync: false
       - key: AUTH_BOOTSTRAP_PASSWORD
         generateValue: true
       - key: CORS_ORIGINS

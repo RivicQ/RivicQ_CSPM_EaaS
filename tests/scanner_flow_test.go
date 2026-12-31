@@ -24,7 +24,7 @@ import (
 // password, so tests must supply one explicitly.
 const (
 	testBootstrapPassword = "Rivicq-Test-Bootstrap-P4ss!"
-	testBootstrapEmail    = "admin@rivicq.local"
+	testBootstrapEmail    = "scanner-flow@example.com"
 )
 
 // scannerTestRouter builds an OSS router and returns it with a valid access
@@ -33,6 +33,7 @@ const (
 func scannerTestRouter(t *testing.T) (*gin.Engine, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
+	t.Setenv("AUTH_BOOTSTRAP_EMAIL", testBootstrapEmail)
 	t.Setenv("AUTH_BOOTSTRAP_PASSWORD", testBootstrapPassword)
 	t.Setenv("JWT_SECRET", scanTenantSecret)
 	t.Setenv("RIVICQ_SCAN_ALLOW_PRIVATE_NETS", "true")

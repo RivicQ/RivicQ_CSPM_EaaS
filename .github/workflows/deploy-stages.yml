@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: Stage to run
+        description: Production and all require a successful staging run on main
         required: true
-        default: all
+        default: build
         type: choice
         options:
           - build
@@ -25,11 +25,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '24.x'
 
 jobs:
   build:
     name: build
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
@@ -140,8 +141,11 @@ jobs:
     name: staging
     needs: build
     if: >-
-      github.ref == 'refs/heads/develop' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.stage == 'staging' || inputs.stage == 'all'))
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
+      (github.event_name == 'workflow_dispatch' &&
+       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+       (inputs.stage == 'staging' ||
+        (github.ref == 'refs/heads/main' && (inputs.stage == 'production' || inputs.stage == 'all'))))
     runs-on: ubuntu-latest
     environment: staging
     permissions:
@@ -163,6 +167,62 @@ jobs:
       - name: Verify site artifact
         run: bash scripts/verify-pages-build.sh
 
+      - name: Check staging kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_STAGING }}
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "::error::KUBE_CONFIG_STAGING is required for staging. No site or image promotion attempted."
+            exit 1
+          fi
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.28
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+
+      - name: Configure staging kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_STAGING }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" | base64 -d > "$HOME/.kube/config"
+          kubectl get secret cryptobom-oss-secrets -n cryptobom-staging -o name >/dev/null
+          kubectl get secret cryptobom-enterprise-secrets -n cryptobom-enterprise-staging -o name >/dev/null
+          helm dependency build ./deploy/helm/cryptobom-oss
+
+      - name: Deploy OSS to staging
+        run: |
+          oss_image="${{ needs.build.outputs.oss_image }}"
+          helm upgrade --install cryptobom-oss ./deploy/helm/cryptobom-oss \
+            --set-string image.registry=ghcr.io \
+            --set-string image.repository="${oss_image#ghcr.io/}" \
+            --namespace cryptobom-staging \
+            --set-string image.tag=${{ needs.build.outputs.image_tag }} \
+            --set environment=staging \
+            --atomic --wait --timeout=10m
+
+      - name: Deploy Enterprise to staging
+        run: |
+          helm upgrade --install cryptobom-enterprise ./deploy/helm/cryptobom-enterprise \
+            --set-string image.repository="${{ needs.build.outputs.enterprise_image }}" \
+            --set secrets.create=false --set-string secrets.existingSecret=cryptobom-enterprise-secrets \
+            --namespace cryptobom-enterprise-staging \
+            --set-string image.tag=${{ needs.build.outputs.image_tag }} \
+            --set environment=staging \
+            --atomic --wait --timeout=10m
+
+      - name: Verify staging rollouts
+        run: |
+          kubectl rollout status deployment/cryptobom-oss -n cryptobom-staging --timeout=10m
+          kubectl rollout status deployment/cryptobom-enterprise -n cryptobom-enterprise-staging --timeout=10m
+
       - name: Publish GitHub Pages staging branch
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -178,62 +238,6 @@ jobs:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy web/build --project-name=rivicq-cspm --branch=staging
-
-      - name: Check staging kubeconfig
-        id: kube
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_STAGING }}
-        run: |
-          if [ -z "$KUBE_CONFIG" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "KUBE_CONFIG_STAGING not set; Helm staging deploy skipped."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Setup kubectl
-        if: steps.kube.outputs.configured == 'true'
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.28
-
-      - name: Setup Helm
-        if: steps.kube.outputs.configured == 'true'
-        uses: azure/setup-helm@v4
-
-      - name: Configure staging kubectl
-        if: steps.kube.outputs.configured == 'true'
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_STAGING }}
-        run: |
-          mkdir -p "$HOME/.kube"
-          printf '%s' "$KUBE_CONFIG" | base64 -d > "$HOME/.kube/config"
-
-      - name: Deploy OSS to staging
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          helm upgrade --install cryptobom-oss ./deploy/helm/cryptobom-oss \
-            --namespace cryptobom-staging \
-            --create-namespace \
-            --set image.tag=${{ needs.build.outputs.image_tag }} \
-            --set environment=staging \
-            --wait --timeout=10m
-
-      - name: Deploy Enterprise to staging
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          helm upgrade --install cryptobom-enterprise ./deploy/helm/cryptobom-enterprise \
-            --namespace cryptobom-enterprise-staging \
-            --create-namespace \
-            --set image.tag=${{ needs.build.outputs.image_tag }} \
-            --set environment=staging \
-            --wait --timeout=10m
-
-      - name: Verify staging rollouts
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          kubectl rollout status deployment/cryptobom-server -n cryptobom-staging --timeout=10m
-          kubectl rollout status deployment/cryptobom-server -n cryptobom-enterprise-staging --timeout=10m
 
       - name: Log in to GHCR for stage tag
         uses: docker/login-action@v3
@@ -255,11 +259,10 @@ jobs:
     name: production
     needs: [build, staging]
     if: >-
-      always() &&
-      needs.build.result == 'success' &&
-      (needs.staging.result == 'success' || needs.staging.result == 'skipped') &&
-      (github.ref == 'refs/heads/main' ||
-       (github.event_name == 'workflow_dispatch' && (inputs.stage == 'production' || inputs.stage == 'all')))
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.stage == 'production' || inputs.stage == 'all') &&
+      needs.build.result == 'success' && needs.staging.result == 'success'
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -281,6 +284,63 @@ jobs:
       - name: Verify site artifact
         run: bash scripts/verify-pages-build.sh
 
+      - name: Check production kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROD }}
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "::error::KUBE_CONFIG_PROD is required for production. No site or image promotion attempted."
+            exit 1
+          fi
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.28
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+
+      - name: Configure production kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROD }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" | base64 -d > "$HOME/.kube/config"
+          kubectl get secret cryptobom-oss-secrets -n cryptobom-production -o name >/dev/null
+          kubectl get secret cryptobom-enterprise-secrets -n cryptobom-enterprise-production -o name >/dev/null
+          helm dependency build ./deploy/helm/cryptobom-oss
+
+      - name: Deploy OSS to production
+        run: |
+          oss_image="${{ needs.build.outputs.oss_image }}"
+          helm upgrade --install cryptobom-oss ./deploy/helm/cryptobom-oss \
+            --set-string image.registry=ghcr.io \
+            --set-string image.repository="${oss_image#ghcr.io/}" \
+            --namespace cryptobom-production \
+            --set-string image.tag=${{ needs.build.outputs.image_tag }} \
+            --set environment=production \
+            --atomic --wait --timeout=15m
+
+      - name: Deploy Enterprise to production
+        run: |
+          helm upgrade --install cryptobom-enterprise ./deploy/helm/cryptobom-enterprise \
+            --set-string image.repository="${{ needs.build.outputs.enterprise_image }}" \
+            --set secrets.create=false --set-string secrets.existingSecret=cryptobom-enterprise-secrets \
+            --namespace cryptobom-enterprise-production \
+            --set-string image.tag=${{ needs.build.outputs.image_tag }} \
+            --set environment=production \
+            --atomic --wait --timeout=15m \
+            --set replicaCount=2
+
+      - name: Verify production rollouts
+        run: |
+          kubectl rollout status deployment/cryptobom-oss -n cryptobom-production --timeout=15m
+          kubectl rollout status deployment/cryptobom-enterprise -n cryptobom-enterprise-production --timeout=15m
+
       - name: Publish GitHub Pages production branch
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -296,63 +356,6 @@ jobs:
           apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy web/build --project-name=rivicq-cspm --branch=main
-
-      - name: Check production kubeconfig
-        id: kube
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROD }}
-        run: |
-          if [ -z "$KUBE_CONFIG" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "KUBE_CONFIG_PROD not set; Helm production deploy skipped."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Setup kubectl
-        if: steps.kube.outputs.configured == 'true'
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.28
-
-      - name: Setup Helm
-        if: steps.kube.outputs.configured == 'true'
-        uses: azure/setup-helm@v4
-
-      - name: Configure production kubectl
-        if: steps.kube.outputs.configured == 'true'
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PROD }}
-        run: |
-          mkdir -p "$HOME/.kube"
-          printf '%s' "$KUBE_CONFIG" | base64 -d > "$HOME/.kube/config"
-
-      - name: Deploy OSS to production
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          helm upgrade --install cryptobom-oss ./deploy/helm/cryptobom-oss \
-            --namespace cryptobom-production \
-            --create-namespace \
-            --set image.tag=${{ needs.build.outputs.image_tag }} \
-            --set environment=production \
-            --wait --timeout=15m
-
-      - name: Deploy Enterprise to production
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          helm upgrade --install cryptobom-enterprise ./deploy/helm/cryptobom-enterprise \
-            --namespace cryptobom-enterprise-production \
-            --create-namespace \
-            --set image.tag=${{ needs.build.outputs.image_tag }} \
-            --set environment=production \
-            --wait --timeout=15m \
-            --set replicaCount=2
-
-      - name: Verify production rollouts
-        if: steps.kube.outputs.configured == 'true'
-        run: |
-          kubectl rollout status deployment/cryptobom-server -n cryptobom-production --timeout=15m
-          kubectl rollout status deployment/cryptobom-server -n cryptobom-enterprise-production --timeout=15m
 
       - name: Log in to GHCR for release tags
         uses: docker/login-action@v3

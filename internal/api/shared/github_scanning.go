@@ -17,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/rivic-q/cryptobom-saas/internal/config"
 	"github.com/rivic-q/cryptobom-saas/internal/tenant"
 	"github.com/sirupsen/logrus"
 )
@@ -542,7 +543,13 @@ func flattenJobStages(job *ghScanJob) []GHScanStage {
 
 func demoModeEnabled() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("DEMO_MODE")))
-	return v == "" || v == "true" || v == "1" || v == "yes"
+	if v == "" {
+		// Local runs default to the synthetic fixture. An explicit production
+		// environment must opt in, so a customer never gets fixture findings
+		// for their own repository.
+		return !config.IsProductionEnv()
+	}
+	return v == "true" || v == "1" || v == "yes"
 }
 
 func githubAPIBase() string {

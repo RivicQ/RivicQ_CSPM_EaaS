@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-quantum = ["qiskit>=1.0,<3", "qiskit-aer>=0.13,<1"]
+quantum = ["qiskit==2.6.3", "qiskit-aer==0.18.4"]
 
 [project.scripts]
 rivicq-qiskit-analyse = "rivicq_qiskit.analyse:main"

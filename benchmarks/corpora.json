@@ -1,0 +1,50 @@
+{
+  "schema": "rivicq.oss-corpora/v1",
+  "description": "Pinned open-source corpora for reproducible RivicQ scanner benchmarks. Archives are downloaded from codeload.github.com and verified by SHA-256 before use.",
+  "corpora": [
+    {
+      "name": "google-tink",
+      "repo": "google/tink",
+      "ref": "v1.7.0",
+      "commit": "9940095f3081a116fa7a1337ad5ba27a3ccc59fe",
+      "url": "https://codeload.github.com/google/tink/tar.gz/9940095f3081a116fa7a1337ad5ba27a3ccc59fe",
+      "sha256": "b39c6c4d62a9363962a2a9002c6792f8f5798317ba934c76a2a05d7028124c32",
+      "license": "Apache-2.0",
+      "kind": "crypto-library",
+      "description": "Google Tink cryptography library (Java, Go, Python and test vectors)."
+    },
+    {
+      "name": "cloudflare-circl",
+      "repo": "cloudflare/circl",
+      "ref": "v1.6.5",
+      "commit": "cfa7c70defd831ffb0792ab2af560bfef43d60ca",
+      "url": "https://codeload.github.com/cloudflare/circl/tar.gz/cfa7c70defd831ffb0792ab2af560bfef43d60ca",
+      "sha256": "7c6b9d0de4a3b0ff7255f5acdff1de308b0eac9fa498e8f40d641f5d6331bd2a",
+      "license": "BSD-3-Clause",
+      "kind": "crypto-library",
+      "description": "Cloudflare CIRCL cryptography library including post-quantum primitives."
+    },
+    {
+      "name": "pq-crystals-kyber",
+      "repo": "pq-crystals/kyber",
+      "ref": "v3.0",
+      "commit": "8e9308bd0f25fa698e4f37aba216249261f8b352",
+      "url": "https://codeload.github.com/pq-crystals/kyber/tar.gz/8e9308bd0f25fa698e4f37aba216249261f8b352",
+      "sha256": "7ea37d307d28d4721cae28f44682fa8f77c456be955facace9cb5e734cef5490",
+      "license": "CC0-1.0",
+      "kind": "pqc-reference",
+      "description": "Reference implementation of CRYSTALS-Kyber (ML-KEM)."
+    },
+    {
+      "name": "cyclonedx-bom-examples",
+      "repo": "CycloneDX/bom-examples",
+      "ref": "7d9172d00c88c05a8f1ccb90589d111870fc9d86",
+      "commit": "7d9172d00c88c05a8f1ccb90589d111870fc9d86",
+      "url": "https://codeload.github.com/CycloneDX/bom-examples/tar.gz/7d9172d00c88c05a8f1ccb90589d111870fc9d86",
+      "sha256": "942c50707c46212ce3dcfaac5e28d3c2edfa67c339db97e50b6e07a387fe18c9",
+      "license": "Apache-2.0",
+      "kind": "bom-examples",
+      "description": "Official CycloneDX SBOM/VEX/ML-BOM example corpus."
+    }
+  ]
+}

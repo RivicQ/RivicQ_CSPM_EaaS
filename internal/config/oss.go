@@ -199,8 +199,12 @@ func LoadOSS() (*OSSConfig, error) {
 	}
 
 	// Override with environment variables if present
-	if os.Getenv("CRYPTOBOM_PORT") != "" {
-		config.Server.Port = os.Getenv("CRYPTOBOM_PORT")
+	// CRYPTOBOM_PORT wins; otherwise honor the $PORT that hosts such as Render,
+	// Railway and Fly inject.
+	if port := os.Getenv("CRYPTOBOM_PORT"); port != "" {
+		config.Server.Port = port
+	} else if port := os.Getenv("PORT"); port != "" {
+		config.Server.Port = port
 	}
 	if os.Getenv("CRYPTOBOM_LOG_LEVEL") != "" {
 		config.Logging.Level = os.Getenv("CRYPTOBOM_LOG_LEVEL")

@@ -60,7 +60,10 @@ Configuration (`internal/authn/config.go`): `AUTH_JWT_SECRET` / `JWT_SECRET`,
 `AUTH_REFRESH_TTL` (168h), `AUTH_RESET_TTL` (30m), `AUTH_VERIFY_TTL` (24h),
 `AUTH_MFA_SESSION_TTL` (10m), `DEMO_MODE`, `AUTH_ALLOW_REGISTRATION`,
 `AUTH_REQUIRE_VERIFICATION`, `AUTH_ALLOWED_DOMAINS`, and the bootstrap account
-(`AUTH_BOOTSTRAP_EMAIL` / `AUTH_BOOTSTRAP_PASSWORD` / `AUTH_BOOTSTRAP_ROLE`).
+(`AUTH_BOOTSTRAP_EMAIL` / `AUTH_BOOTSTRAP_PASSWORD` / `AUTH_BOOTSTRAP_ROLE`). Both values are
+required outside tests; the password must satisfy the 12-character policy and must not be a
+published default. The seeded admin carries a persisted `must_change_password` flag and is limited
+to `/auth/me`, `/auth/change-password`, `/auth/logout`, and `/auth/refresh` until it rotates.
 
 Enterprise API keys (`internal/api/enterprise/apikeys.go`) use the
 `Authorization: Bearer cb_<hex>` form, are stored as SHA-256 with an indexed
@@ -276,6 +279,10 @@ input handling. Add automated tests where the existing suites do
   (`invalid_token`).
 - [ ] A valid **viewer** token hitting a mutation returns `403`
   (`insufficient_permissions`), not success.
+- [ ] A forced-rotation account gets `403 password_change_required` on every
+  route except login, refresh, logout, change-password, and `/auth/me`.
+- [ ] Enterprise ordering is auth first: anonymous `401`, authenticated without
+  a license `403`, wrong-tenant resource `404`.
 - [ ] A token for **tenant A** cannot read, update, or delete **tenant B** data
   (expect `404` / `ErrNotFound`, never data).
 - [ ] A client-supplied `X-Tenant-ID` (or body `tenant_id`/`user_id`) is

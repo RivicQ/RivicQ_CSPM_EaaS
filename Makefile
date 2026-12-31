@@ -14,7 +14,7 @@
 .PHONY: all dev dev-core dev-backend dev-enterprise dev-frontend build build-core build-oss build-enterprise \
         build-rivicq rivicq-scan build-pages verify-pages verify-beta security-tools-check security-sast \
         security-sca security-secrets-iac security-iac security-all verify-security quantum-setup quantum-setup-full \
-        quantum-analyse quantum-test test lint migrate seed docker-up docker-down clean help
+        quantum-analyse quantum-test quantum-env quantum-experiments quantum-benchmark test lint migrate seed docker-up docker-down clean help
 
 GO        ?= go
 GOFLAGS   ?=
@@ -22,6 +22,8 @@ BIN_DIR   := bin
 ENV_FILE  := .env
 REPORT_DIR ?= reports/security
 PYTHON    ?= python3
+QUANTUM_PYTHON ?= .venv/bin/python
+ENSURE_DEV_ENV := bash scripts/ensure-dev-env.sh
 QUANTUM_REPORT ?= -
 export REPORT_DIR
 
@@ -33,18 +35,22 @@ $(ENV_FILE):
 # ── Primary dev target ──────────────────────────────────────────────────────
 ## Start the full local stack (db, migrations, backend, frontend) via Docker Compose
 dev: $(ENV_FILE)
+	@$(ENSURE_DEV_ENV)
 	docker compose up --build
 
 ## Start the unified core backend (edition auto-detected from CRYPTOBOM_LICENSE_KEY)
 dev-core: $(ENV_FILE) build-core
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a && ./$(BIN_DIR)/cryptobom-core
 
 ## Start the Go backend in demo mode (no database required)
 dev-backend: $(ENV_FILE) build-oss
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a && CRYPTOBOM_PORT=9090 ./$(BIN_DIR)/cryptobom-oss
 
 ## Start the Enterprise backend on :9090 (demo mode without DB, or with DATABASE_URL)
 dev-enterprise: $(ENV_FILE) build-enterprise
+	@$(ENSURE_DEV_ENV)
 	@set -a && . ./$(ENV_FILE) && set +a; \
 	if [ -z "$$CRYPTOBOM_LICENSE_KEY" ] || [ -z "$$CRYPTOBOM_LICENSE_SIGNING_KEY" ]; then \
 		echo "Set CRYPTOBOM_LICENSE_KEY and CRYPTOBOM_LICENSE_SIGNING_KEY in .env (see docs/ENTERPRISE.md)."; exit 1; \
@@ -84,13 +90,24 @@ rivicq-scan: build-rivicq
 analyze-datasets: build-rivicq
 	python3 scripts/analyze-datasets.py
 
-## Install the Python Qiskit companion (base install, no simulator)
+## Create .venv and install pinned Qiskit + Qiskit Aer (scripts/quantum-setup.sh)
 quantum-setup:
-	$(PYTHON) -m pip install -e sdk/python
+	bash scripts/quantum-setup.sh
 
-## Install Qiskit Aer for educational quantum circuits
-quantum-setup-full:
-	$(PYTHON) -m pip install -e "sdk/python[quantum]"
+## Alias for quantum-setup (pinned requirements include Aer)
+quantum-setup-full: quantum-setup
+
+## Create the isolated quantum environment
+quantum-env:
+	bash scripts/quantum-setup.sh
+
+## Run the local Qiskit/Aer research experiments
+quantum-experiments:
+	PYTHONPATH=sdk/python $(QUANTUM_PYTHON) -m rivicq_qiskit.experiments
+
+## Run the reproducible quantum benchmark and write docs/engineering/quantum-benchmark.json
+quantum-benchmark:
+	PYTHONPATH=sdk/python $(QUANTUM_PYTHON) scripts/quantum_benchmark.py --output docs/engineering/quantum-benchmark.json
 
 ## Analyse a RivicQ JSON report with the Qiskit-aligned profile
 quantum-analyse:

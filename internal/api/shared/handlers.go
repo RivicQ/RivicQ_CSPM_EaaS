@@ -483,15 +483,7 @@ func GetDashboardOverview(db *database.DB, logger *logrus.Logger) gin.HandlerFun
 		metrics, err := db.Queries.GetMetricsOverview(requestTenant(c))
 		if err != nil {
 			logger.WithError(err).Error("Failed to get metrics overview")
-			c.JSON(http.StatusOK, gin.H{
-				"overview": gin.H{
-					"total_assets":     0,
-					"health_score":     100,
-					"quantum_safe":     0,
-					"vulnerabilities":  0,
-					"compliance_score": 100,
-				},
-			})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load overview"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -533,10 +525,11 @@ func GetComplianceStatus(db *database.DB, logger *logrus.Logger) gin.HandlerFunc
 		}
 		metrics, err := db.Queries.GetMetricsOverview(requestTenant(c))
 		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"compliance": 0})
+			logger.WithError(err).Error("Failed to get compliance status")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load compliance status"})
 			return
 		}
-		score := 100.0
+		score := 0.0
 		if cs, ok := metrics["compliance_score"].(float64); ok {
 			score = cs
 		}
@@ -565,10 +558,7 @@ func GetMetricsOverview(db *database.DB, logger *logrus.Logger) gin.HandlerFunc 
 		metrics, err := db.Queries.GetMetricsOverview(requestTenant(c))
 		if err != nil {
 			logger.WithError(err).Error("Failed to get metrics overview")
-			c.JSON(http.StatusOK, gin.H{
-				"total_assets": 0, "quantum_safe": 0, "vulnerabilities": 0,
-				"compliance_score": 100, "algorithms": map[string]int{},
-			})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load metrics overview"})
 			return
 		}
 		c.JSON(http.StatusOK, metrics)

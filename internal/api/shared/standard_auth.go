@@ -3,6 +3,8 @@ package shared
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"flag"
 	"os"
 	"strings"
 
@@ -35,13 +37,11 @@ func isProductionRuntime() bool {
 	return gin.Mode() == gin.ReleaseMode
 }
 
-func isKnownDevBootstrapPassword(password string) bool {
-	switch strings.ToLower(strings.TrimSpace(password)) {
-	case "change-me", "change-me-to-a-random-64-char-string", "admin", "password", "rivicq", "dev":
+func isTestRuntime() bool {
+	if flag.Lookup("test.v") != nil {
 		return true
-	default:
-		return false
 	}
+	return strings.HasSuffix(os.Args[0], ".test")
 }
 
 // SetupStandardAuth builds the authn lifecycle backed by PostgreSQL (when a
@@ -57,14 +57,22 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 	if production && cfg.DemoMode {
 		logger.Warn("DEMO_MODE is enabled in a production runtime; the demo identity and demo data are reachable")
 	}
-	if production && isKnownDevBootstrapPassword(cfg.BootstrapPassword) {
-		logger.Fatal("refusing to start: AUTH_BOOTSTRAP_PASSWORD is a known development default")
+	testRuntime := isTestRuntime()
+	if !testRuntime {
+		if err := authn.ValidateBootstrapIdentity(cfg.BootstrapEmail, cfg.BootstrapPassword); err != nil {
+			logger.WithError(err).Fatal("refusing to start: the bootstrap identity is empty, weak, or a published default")
+		}
 	}
+	cfg.ForceBootstrapPasswordChange = !testRuntime
 
 	var store authn.Store
 	if db != nil && db.DB != nil {
-		if err := ensureDefaultTenant(db.DB, logger); err != nil {
-			logger.WithError(err).Warn("default tenant not ensured; bootstrap seeding may fail")
+		if err := ensureDefaultTenant(db.DB, cfg.DefaultTenantID); err != nil {
+			if cfg.BootstrapPassword != "" || cfg.DemoMode {
+				logger.WithError(err).Fatal("cannot initialize the configured authentication tenant")
+			}
+			cfg.AllowRegistration = false
+			logger.WithError(err).Error("registration disabled because the default tenant is unavailable")
 		}
 		store = authn.NewSQLStore(db.DB)
 		logger.Info("Auth using PostgreSQL-backed store (authn lifecycle)")
@@ -102,20 +110,26 @@ func SetupStandardAuth(router *gin.RouterGroup, db *database.DB, logger *logrus.
 	return authService
 }
 
-func ensureDefaultTenant(db *sql.DB, logger *logrus.Logger) error {
-	var tenantCount int
-	if err := db.QueryRow("SELECT COUNT(*) FROM tenants").Scan(&tenantCount); err != nil {
+// Only bootstrap an empty installation. A configuration change must never
+// silently add an organization to an existing customer database.
+func ensureDefaultTenant(db *sql.DB, tenantID string) error {
+	if strings.TrimSpace(tenantID) == "" {
+		return errors.New("AUTH_DEFAULT_TENANT must identify a tenant")
+	}
+	var exists, populated bool
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1),
+		EXISTS (SELECT 1 FROM tenants)`, tenantID).Scan(&exists, &populated); err != nil {
 		return err
 	}
-	if tenantCount == 0 {
-		_, err := db.Exec(`INSERT INTO tenants (id, name, domain) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-			"tenant-1", "Default Organization", "rivicq.local")
-		if err != nil {
-			return err
-		}
-		logger.Info("Default tenant created")
+	if exists {
+		return nil
 	}
-	return nil
+	if populated {
+		return errors.New("AUTH_DEFAULT_TENANT does not match a provisioned tenant")
+	}
+	_, err := db.Exec(`INSERT INTO tenants (id, name, domain)
+		VALUES ($1, 'Default Organization', 'rivicq.local') ON CONFLICT (id) DO NOTHING`, tenantID)
+	return err
 }
 
 // SetupOAuthRoutes mounts the provider handshakes on the auth group.

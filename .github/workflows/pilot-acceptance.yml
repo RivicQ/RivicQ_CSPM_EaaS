@@ -1,0 +1,102 @@
+name: Controlled pilot acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli-acceptance:
+    name: Pilot acceptance P1 to P6
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: P1 and P3 - verify policy, evidence paths, CycloneDX and CLI exit codes
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/rivicq" ./cmd/rivicq
+          status=0
+          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --include-fixtures --fail-on BLOCK --format json > "$RUNNER_TEMP/pilot-cbom.json" || status=$?
+          test "$status" -eq 1
+          python3 - "$RUNNER_TEMP/pilot-cbom.json" <<'PY'
+          import json, pathlib, sys
+          report = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert report["gate"]["decision"] == "BLOCK" and report["gate"]["failed"]
+          assert any(pathlib.Path(f.get("location", "")).name == "weak.go" for f in report["findings"])
+          bom = report["cyclonedx"]
+          assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
+          assert any(c["type"] == "cryptographic-asset" for c in bom["components"])
+          print("Policy BLOCK, evidence paths and CycloneDX crypto assets verified.")
+          PY
+          status=0
+          "$RUNNER_TEMP/rivicq" scan fixtures/crypto-test --fail-on BOGUS || status=$?
+          test "$status" -eq 2
+      - name: P2 and P4 - check classification and tenant isolation
+        run: |
+          set -eo pipefail
+          require_test() {
+            go test -mod=readonly -count=1 -v -run "^$2$" "$1" | tee "$RUNNER_TEMP/$2.log"
+            grep -Fq -- "--- PASS: $2 (" "$RUNNER_TEMP/$2.log"
+          }
+          require_test ./internal/intelligence TestEvaluatePolicyAllowsRSA2048WithoutBlock
+          require_test ./tests TestScanReportIsTenantScoped
+      - name: P5 - verify the static report for a synthetic firmware file
+        run: |
+          fixture=fixtures/partners/infineon/classical-mcu/firmware.bin
+          "$RUNNER_TEMP/rivicq" firmware scan "$fixture" --format json --fail-on NONE > "$RUNNER_TEMP/firmware.json"
+          python3 - "$fixture" "$RUNNER_TEMP/firmware.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          artifact = pathlib.Path(sys.argv[1])
+          reports = json.loads(pathlib.Path(sys.argv[2]).read_text())
+          assert len(reports) == 1
+          report = reports[0]
+          assert report["file_name"] == artifact.name
+          assert report["size_bytes"] == artifact.stat().st_size
+          assert report["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
+          assert report["cbom"], "Expected static inventory for the synthetic fixture"
+          print("Static firmware report verified against the fixture.")
+          PY
+      - name: P6 - require the core server to refuse production startup without a database
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/pilot-server" ./cmd/server
+          cd "$RUNNER_TEMP"
+          status=0
+          env -i PATH="$PATH" HOME="$HOME" CRYPTOBOM_ENV=production \
+            JWT_SECRET="$(openssl rand -hex 32)" timeout 15s ./pilot-server > startup.log 2>&1 || status=$?
+          test "$status" -eq 1
+          grep -Fq 'refusing to start without a database in production' startup.log
+      - name: Review imported package advisories and fail for reachable findings
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" -show verbose ./...
+
+  demo-pages:
+    name: Pilot static demo and docs build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            fabric/package-lock.json
+      - name: Build the composite site with demo settings
+        env:
+          REACT_APP_EDITION: community
+          REACT_APP_API_URL: ''
+          GENERATE_SOURCEMAP: 'false'
+        run: bash scripts/build-pages.sh

@@ -63,25 +63,39 @@ tags:
     description: System health and status
 
 paths:
-  /health:
+  /healthz:
     get:
-      tags:
-        - Health
-      summary: Health check endpoint
+      tags: [Health]
+      summary: Report process liveness
       operationId: healthCheck
+      security: []
       responses:
         '200':
-          description: Service is healthy
+          description: The server is running even if its database is unavailable.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+
+  /readyz:
+    get:
+      tags: [Health]
+      summary: Check whether this instance can receive traffic
+      operationId: readinessCheck
+      security: []
+      responses:
+        '200':
+          description: The database is reachable and demo mode is off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
         '503':
-          description: Service is unhealthy
+          description: The database is unavailable or demo mode is on.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                $ref: '#/components/schemas/ReadinessResponse'
 
   /api/v1/assets:
     get:
@@ -588,21 +602,57 @@ paths:
                 $ref: '#/components/schemas/MigrationPlan'
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Use a RivicQ access token for protected CSPM routes.
+
   schemas:
     HealthResponse:
       type: object
+      required: [status, service, edition, database, demo_mode, timestamp]
       properties:
         status:
           type: string
-          enum: [healthy, unhealthy]
-        version:
+          enum: [healthy]
+        service:
           type: string
-        timestamp:
-          type: string
-          format: date-time
         edition:
           type: string
           enum: [oss, enterprise]
+        database:
+          type: string
+          enum: [connected, disconnected]
+        demo_mode:
+          type: boolean
+        timestamp:
+          type: string
+          format: date-time
+        ibmq_connected:
+          type: boolean
+          description: Enterprise configuration flag only. This field does not verify a live provider connection.
+
+    ReadinessResponse:
+      type: object
+      required: [status, service, edition, database, demo_mode, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready, demo_mode]
+        service:
+          type: string
+        edition:
+          type: string
+          enum: [oss, enterprise]
+        database:
+          type: boolean
+        demo_mode:
+          type: boolean
+        timestamp:
+          type: string
+          format: date-time
 
     Asset:
       type: object
@@ -863,11 +913,7 @@ components:
                 type: string
 
 security:
-  - ApiKeyAuth: []
   - BearerAuth: []
-  - OAuth2:
-      - read
-      - write
 
 externalDocs:
   description: Full documentation

@@ -19,28 +19,43 @@ export function syncAPIBaseURL(): void {
   api.defaults.baseURL = getAPIBaseURL();
 }
 
-function shouldAttachAuthToken(url?: string): boolean {
-  const base = getAPIBaseURL();
-  if (!url) return true;
-  if (url.startsWith('/')) return true;
+// Bearer credentials live only in this page. Never persist them in web storage.
+let currentAccess: string | null = null;
+let currentRefresh: string | null = null;
+
+export function setSessionCredentials(access: string | null, refresh?: string | null): void {
+  if (!access || isClientDemoToken(access)) {
+    currentAccess = null;
+    currentRefresh = null;
+    return;
+  }
+  if (access !== currentAccess || refresh !== undefined) currentRefresh = refresh || null;
+  currentAccess = access;
+}
+
+function acceptsBearer(url: string, baseURL: string): boolean {
   try {
-    const target = new URL(url, window.location.origin);
-    if (base.startsWith('/')) {
-      return target.origin === window.location.origin;
-    }
-    const allowed = new URL(base, window.location.origin);
-    return target.origin === allowed.origin;
+    const allowed = new URL(getAPIBaseURL(), window.location.origin);
+    const base = new URL(baseURL, window.location.origin);
+    if (base.origin !== allowed.origin || base.pathname !== allowed.pathname) return false;
+    if (!/^https?:$/.test(base.protocol) || base.username || base.password) return false;
+    if (window.location.protocol === 'https:' && base.protocol !== 'https:') return false;
+    if (url.startsWith('//') || url.includes('\\')) return false;
+    const target = new URL(axios.getUri({ baseURL: base.href, url }), base);
+    const prefix = base.pathname.replace(/\/+$/, '');
+    return target.origin === base.origin &&
+      (target.pathname === prefix || target.pathname.startsWith(prefix + '/'));
   } catch {
     return false;
   }
 }
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('auth_token');
-  if (token && !isClientDemoToken(token) && shouldAttachAuthToken(config.url)) {
-    config.headers.Authorization = `Bearer ${token}`;
-  } else if (config.headers) {
-    delete (config.headers as any).Authorization;
+  const baseURL = config.baseURL || getAPIBaseURL();
+  if (!acceptsBearer(config.url || '', baseURL)) {
+    config.headers.delete('Authorization');
+  } else if (!config.headers.has('Authorization') && currentAccess) {
+    config.headers.Authorization = `Bearer ${currentAccess}`;
   }
   return config;
 });
@@ -49,11 +64,15 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const url = error?.config?.url || '';
-    const isAuthCall = /\/auth\/(login|register|mfa|refresh|demo|me|forgot-password|reset-password|providers|editions)/.test(url);
-    const demoSession = localStorage.getItem(DEMO_STORAGE_KEY) === '1' || isClientDemoToken(localStorage.getItem('auth_token'));
+    const isAuthCall = /\/auth\/(login|logout|register|mfa|refresh|demo|me|forgot-password|reset-password|providers|editions)/.test(url);
+    let demoSession = false;
+    try {
+      demoSession = !currentAccess && localStorage.getItem(DEMO_STORAGE_KEY) === '1';
+    } catch {
+      // Treat unavailable storage as a signed-out browser.
+    }
     if (error.response?.status === 401 && !isAuthCall && !demoSession) {
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('auth_user');
+      setSessionCredentials(null);
       const base = process.env.PUBLIC_URL || '/platform';
       window.location.href = `${window.location.origin}${base}/login`;
     }
@@ -146,7 +165,7 @@ export const authService = {
     return api.post('/auth/mfa/verify', data);
   },
 
-  me: () => api.get('/auth/me'),
+  me: (token?: string) => api.get('/auth/me', token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
 
   patchMe: (data: { name: string }) => api.patch('/auth/me', data),
 
@@ -168,8 +187,17 @@ export const authService = {
 
   workspaceUsers: () => api.get('/auth/workspace/users'),
 
+  inviteWorkspaceUser: (data: { name: string; email: string; role: string }) =>
+    api.post('/auth/workspace/users/invite', data),
+
+  updateWorkspaceUser: (id: string, data: { role?: string; disabled?: boolean }) =>
+    api.patch(`/auth/workspace/users/${id}`, data),
+
   updateWorkspaceUserRole: (id: string, role: string) =>
     api.patch(`/auth/workspace/users/${id}/role`, { role }),
+
+  acceptInvite: (token: string, password: string) =>
+    api.post('/auth/accept-invite', { token, password }),
 
   editions: () => api.get('/auth/editions'),
 
@@ -191,7 +219,13 @@ export const authService = {
 
   providers: () => api.get('/auth/providers'),
 
-  logout: () => api.post('/auth/logout'),
+  logout: () => {
+    // Capture both credentials before the provider clears in-memory state.
+    if (!currentAccess) return Promise.resolve();
+    return api.post('/auth/logout', { refresh_token: currentRefresh }, {
+      headers: { Authorization: `Bearer ${currentAccess}` },
+    });
+  },
 
   demo: (edition?: Edition) =>
     api.get('/auth/demo', { params: { edition: edition === 'community' ? 'oss' : edition } }),
@@ -609,6 +643,24 @@ export const gcpService = {
   getCloudKMSKeys: () => api.get('/enterprise/gcp/kms/keys'),
   getGKEWorkloads: () => api.get('/enterprise/gcp/gke/workloads'),
   getHSMKeyRings: () => api.get('/enterprise/gcp/hsm/keyrings'),
+};
+
+// Enterprise integrations (connector registry, Vanta, IBM Key Protect, IBM QRadar)
+export const integrationService = {
+  catalog: () => api.get('/integrations/catalog'),
+  summary: () => api.get('/integrations/summary'),
+  connectors: () => api.get('/integrations/connectors'),
+  connector: (id: string) => api.get(`/integrations/connectors/${id}`),
+  createConnector: (data: any) => api.post('/integrations/connectors', data),
+  updateConnector: (id: string, data: any) => api.patch(`/integrations/connectors/${id}`, data),
+  deleteConnector: (id: string) => api.delete(`/integrations/connectors/${id}`),
+  testConnector: (id: string) => api.post(`/integrations/connectors/${id}/test`),
+  syncConnector: (id: string, options?: { force?: boolean }) =>
+    api.post(`/integrations/connectors/${id}/sync`, options || {}),
+  connectorRuns: (id: string, params?: { limit?: number }) =>
+    api.get(`/integrations/connectors/${id}/runs`, { params }),
+  exchangeOAuthCode: (id: string, data: { code: string; source_id?: string; redirect_uri?: string }) =>
+    api.post(`/integrations/connectors/${id}/oauth/exchange`, data),
 };
 
 export const adminService = {

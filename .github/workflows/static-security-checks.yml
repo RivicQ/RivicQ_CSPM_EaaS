@@ -1,0 +1,144 @@
+name: Static surface security verification
+
+on:
+  push:
+    branches: [fix/pilot-static-security]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'marketing/js/main.js'
+      - 'revenueos/lib/registration.ts'
+      - 'scripts/*pages*.sh'
+      - '.github/workflows/static-security-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+      - name: Check registration and host routing
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import vm from 'node:vm';
+          import { buildTenantSafeOrganizationName } from './revenueos/lib/registration.ts';
+          const samples = [undefined, '', '!', '---Acme--Corp---', 'a'.repeat(40), 'Béta💡'];
+          const expected = ['owner','tenant','tenant','acme-corp','a'.repeat(32),'b-ta'];
+          samples.forEach((s,i) => assert.equal(buildTenantSafeOrganizationName(s,'owner@example.test').slice(0,-9), expected[i]));
+          assert.equal(buildTenantSafeOrganizationName('-'.repeat(200000)+'A'+'-'.repeat(200000),'owner@example.test').slice(0,-9),'a');
+          const js = fs.readFileSync('marketing/js/main.js','utf8');
+          for (const [hostname,pathname,port,expected] of [
+            ['rivicq.github.io','/RivicQ_CSPM_EaaS/marketing/','','/RivicQ_CSPM_EaaS'],
+            ['github.io.example.test','/repo/','','/platform'],
+            ['notgithub.io','/repo/','','/platform'],
+            ['localhost','/','5500','http://localhost:3000/platform'],
+            ['rivicq.example.test','/','','/platform']
+          ]) {
+            const el = { dataset: { platformPath: '' } };
+            vm.runInNewContext(js, { window: { location: { hostname,pathname,port } }, document: {
+              getElementById: () => null, querySelectorAll: s => s === '[data-platform-link]' ? [el] : []
+            } });
+            assert.equal(el.href, expected);
+          }
+          console.log('Registration and marketing routing regression checks passed.');
+          JS
+
+  demo-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Verify the assembled static site and sanitizer assets
+        env:
+          REACT_APP_EDITION: community
+          REACT_APP_API_URL: ''
+          GENERATE_SOURCEMAP: 'false'
+        run: |
+          bash scripts/build-pages.sh
+          cmp docs/assets/purify.min.js web/build/docs/assets/purify.min.js
+          cmp docs/assets/DOMPurify-LICENSE.txt web/build/docs/assets/DOMPurify-LICENSE.txt
+      - name: Verify documentation sanitization in a local headless browser
+        run: |
+          python3 - <<'PY'
+          import functools
+          import http.server
+          import pathlib
+          import re
+          import shutil
+          import subprocess
+          import tempfile
+          import threading
+
+          # Exercise both libraries from the assembled site with synthetic Markdown.
+          # Limit the local server to a disposable copy of the test documents.
+          with tempfile.TemporaryDirectory() as work:
+              root = pathlib.Path(work) / "site"
+              root.mkdir()
+              (root / "assets").mkdir()
+              built = pathlib.Path("web/build/docs")
+              html = (built / "read.html").read_text(encoding="utf-8")
+              html = re.sub(r'<link\b[^>]*>', '', html, flags=re.I|re.S)
+              html = re.sub(r'<script\s+src="[^"]+"\s+defer></script>', '', html)
+              assert 'src="assets/marked.umd.js"' in html
+              assert 'src="assets/purify.min.js"' in html
+              assert not re.search(r'<script[^>]*src="(?:https?:)?//', html)
+              (root / "read.html").write_text(html)
+              for name in ("purify.min.js", "marked.umd.js"):
+                  shutil.copy(built / "assets" / name, root / "assets" / name)
+              (root / "CLIENT_ARCHITECTURE.md").write_text(
+                  '## SAFE_MARKER\n\n[Pilot](PILOT_READINESS.md)\n\n'
+                  '<span onclick="void(0)">Text</span><script>void(0)</script>'
+                  '<a href="javascript:void(0)">Unsafe link</a>'
+              )
+              handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
+              with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                  thread = threading.Thread(target=server.serve_forever, daemon=True)
+                  thread.start()
+                  origin = f"http://127.0.0.1:{server.server_port}"
+
+                  def render(query="", profile="profile"):
+                      result = subprocess.run(
+                          ["google-chrome", "--headless",
+                           "--disable-dev-shm-usage", "--disable-background-networking",
+                           "--virtual-time-budget=6000", "--dump-dom",
+                           f"--user-data-dir={root.parent / profile}",
+                           f"{origin}/read.html{query}"],
+                          capture_output=True, text=True, check=True, timeout=45)
+                      match = re.search(r'<article\b[^>]*id="doc-body"[^>]*>(.*?)</article>',
+                                        result.stdout, re.S)
+                      assert match, "Expected documentation article"
+                      return match.group(1)
+
+                  try:
+                      article = render()
+                      assert "<h2>SAFE_MARKER</h2>" in article, article
+                      assert 'href="read.html?doc=PILOT_READINESS.md"' in article, article
+                      assert "onclick=" not in article and "<script" not in article, article
+                      assert "javascript:" not in article, article
+                      rejected = render("?doc=not-published.md", "reject-profile")
+                      assert "not on the published Pages set" in rejected, rejected
+                      (root / "assets/purify.min.js").unlink()
+                      failed_closed = render("", "missing-profile")
+                      assert "Could not load" in failed_closed and "SAFE_MARKER" not in failed_closed, failed_closed
+                  finally:
+                      server.shutdown()
+                      thread.join()
+          print("Documentation sanitization, allowlist and fail-closed checks passed.")
+          PY

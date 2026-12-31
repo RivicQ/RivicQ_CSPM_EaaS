@@ -1,82 +1,143 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# A sample workflow which sets up Snyk to analyze the full Snyk platform (Snyk Open Source, Snyk Code,
-# Snyk Container and Snyk Infrastructure as Code)
-# The setup installs the Snyk CLI - for more details on the possible commands
-# check https://docs.snyk.io/snyk-cli/cli-reference
-# The results of Snyk Code are then uploaded to GitHub Security Code Scanning
-#
-# In order to use the Snyk Action you will need to have a Snyk API token.
-# More details in https://github.com/snyk/actions#getting-your-snyk-token
-# or you can signup for free at https://snyk.io/login
-#
-# For more examples, including how to limit scans to only high-severity issues
-# and fail PR checks, see https://github.com/snyk/actions/
-
 name: Snyk Security
 
 on:
   push:
-    branches: ["main" ]
+    branches: [main]
   pull_request:
-    branches: ["main"]
+    branches: [main]
 
 permissions:
   contents: read
 
-# Snyk scans need a Snyk account + API token. The steps below run only when a
-# `SNYK_TOKEN` secret is configured in repo settings; without one the workflow
-# skips cleanly instead of failing every push. Add the token to enable scans
-# (details: https://github.com/snyk/actions#getting-your-snyk-token).
-
 jobs:
-  snyk:
-    permissions:
-      contents: read # for actions/checkout to fetch code
-      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
+  configuration:
+    name: Check Snyk configuration
     runs-on: ubuntu-latest
-    env:
-      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    permissions: {}
+    outputs:
+      enabled: ${{ steps.snyk_config.outputs.enabled }}
+    steps:
+      - id: snyk_config
+        env:
+          ENABLED: ${{ secrets.SNYK_TOKEN != '' }}
+        run: |
+          echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+          if [ "$ENABLED" != true ]; then
+            echo "::warning::Snyk skipped. SNYK_TOKEN is unavailable for this run."
+            echo "### Snyk skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "No Snyk results were generated. Repository secrets may be unavailable on some pull requests." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  snyk:
+    name: Snyk Code
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Snyk CLI to check for security issues
-        if: ${{ env.SNYK_TOKEN != '' }}
-        uses: snyk/actions/setup@806182742461562b67788a64410098c9d9b96adb
-
-      - name: Snyk Code test
-        if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk code test --sarif > snyk-code.sarif || true
-
-      - name: Snyk Open Source monitor
-        if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk monitor --all-projects
-
-      - name: Snyk IaC test and report
-        if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk iac test --report || true
-
-      - name: Build OSS image for container scan
-        if: ${{ env.SNYK_TOKEN != '' }}
-        run: docker build -f deploy/docker/Dockerfile.oss -t ${{ github.repository }}:oss-ci .
-
-      - name: Snyk Container monitor
-        if: ${{ env.SNYK_TOKEN != '' }}
-        run: snyk container monitor ${{ github.repository }}:oss-ci --file=deploy/docker/Dockerfile.oss
-
-      - name: Upload Snyk Code results to GitHub Code Scanning
-        if: ${{ env.SNYK_TOKEN != '' }}
-        uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: snyk-code.sarif
+          persist-credentials: false
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
 
-      - name: Snyk not configured - skipping scan
-        if: ${{ env.SNYK_TOKEN == '' }}
+      - name: Check source and validate the report
+        id: code
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
-          echo "SNYK_TOKEN is not configured in this repository."
-          echo "Add it under Settings > Secrets and variables > Actions to enable Snyk Open Source/Code/IaC/Container scans."
-          echo "Skipping Snyk scan (this run remains green)."
+          status=0
+          snyk code test --sarif > "$RUNNER_TEMP/snyk-code.sarif" || status=$?
+          case "$status" in
+            0|1) ;;
+            *) echo "::error::Snyk Code could not complete (exit $status)."; exit "$status" ;;
+          esac
+          jq -e '.version == "2.1.0" and (.runs | type == "array" and length > 0)' "$RUNNER_TEMP/snyk-code.sarif" > /dev/null
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the completed Snyk Code report
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/snyk-code.sarif
+          category: snyk-code
+
+      - name: Report findings after uploading the evidence
+        if: steps.code.outputs.status == '1'
+        run: |
+          echo "::error::Snyk Code reported findings. Review the uploaded report."
+          exit 1
+
+  open-source:
+    name: Snyk dependencies
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Monitor the default branch
+        if: github.event_name == 'push'
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk monitor --all-projects
+      - name: Test dependencies
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk test --all-projects
+
+  infrastructure:
+    name: Snyk infrastructure
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Check infrastructure and report on the default branch
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            snyk iac test --report
+          else
+            snyk iac test
+          fi
+
+  container:
+    name: Snyk OSS container
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
+      - name: Build the local image
+        run: docker build -f deploy/docker/Dockerfile.oss -t rivicq-oss:ci .
+      - name: Monitor the default branch image
+        if: github.event_name == 'push'
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk container monitor rivicq-oss:ci --file=deploy/docker/Dockerfile.oss
+      - name: Check the local image
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk container test rivicq-oss:ci --file=deploy/docker/Dockerfile.oss

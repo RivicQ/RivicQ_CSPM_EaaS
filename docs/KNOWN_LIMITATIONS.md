@@ -2,7 +2,7 @@
 
 Honest constraints for operators and evaluators.
 
-> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with five security-leader interviews by 2026-11-24, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
+> Current status: PARTIALLY IMPLEMENTED — controlled pilot ready for static cryptographic inventory; production Enterprise remains BLOCKED BY EXTERNAL CONFIGURATION. Next: validate the buyer, trigger, and authorized source tree with named security leaders, then ship the workflow, console, scanner, evidence, security, accessibility, and release-readiness roadmap.
 
 ## GitHub Pages
 
@@ -61,9 +61,13 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 ## Authentication
 
 - Login, register, TOTP MFA, Google/GitHub OAuth, and JWT refresh are implemented on `/api/v1/auth`.
+- Non-test runtimes require an explicit `AUTH_BOOTSTRAP_EMAIL` and `AUTH_BOOTSTRAP_PASSWORD`.
+  Published defaults are rejected, and the seeded account must change its password before any
+  data-plane API access. Test binaries are the only exemption.
+- There is no default `JWT_SECRET`; startup fails without a strong operator-supplied value.
 - Password reset is **in-memory** (30-minute single-use token). There is no mailbox product. In `DEMO_MODE` the API may return a labeled `reset_token` so local demos can complete the flow. Production must never email-spoof.
 - `PATCH /auth/me` updates display name. Email is the sign-in identifier.
-- Workspace user listing and role changes require **Admin** (`GET /auth/workspace/users`).
+- Workspace user listing, invites, role changes, and disable require **Admin**. Invites are tenant-scoped, single-use, and expire (`AUTH_INVITE_TTL`, default 7 days), but there is no transactional email: the API returns the token for manual relay. Disable is a soft gate that revokes sessions; there is no tenant-creation endpoint, so provision tenants out of band.
 - SAML configuration can be stored; a complete IdP ACS handshake is an operations task with your identity provider.
 
 ## Scores and Qiskit
@@ -75,6 +79,9 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 ## Enterprise (private beta)
 
 - Cloud inventory and external connectors need real credentials; without them the UI/API should present unconfigured or empty states, not fabricated estates.
+- The open-source scanner benchmark (`scripts/run_oss_benchmark.py`, `docs/engineering/BENCHMARK_RESULTS.md`) records throughput and inventory on four pinned third-party corpora (downloaded at run time, SHA-256 verified). It does not measure precision/recall and timings vary with host load; the self-authored scanner corpus remains a regression harness only.
+- The Python quantum companion (`sdk/python`, Qiskit 2.6.3 / Aer 0.18.4 pinned on Python 3.13) runs local Aer simulations and deterministic crypto-agility/CBOM validation only. It does not execute on IBM Quantum hardware, does not break real cryptography, and is not required for production scoring (the Go `internal/quantum` layer is authoritative).
+- The integration connector hub (`/api/v1/integrations`) needs `RIVICQ_INTEGRATION_ENCRYPTION_KEY` (base64, 32 bytes) before connectors can be created; without it creation returns `503` with `credential_key_unavailable`. Vanta, IBM Key Protect and IBM QRadar provider calls are verified in tests against contract-faithful local servers, not live customer accounts; IBM Key Protect and QRadar sync reads key/offense metadata only and never key material. Public Vanta OAuth requires admin consent in the Vanta console.
 - SSO configuration support may exist, but a complete SAML/OIDC IdP ACS/login handshake is an operator integration task and should be validated per environment.
 - Compliance outputs are **control mappings/evidence aids**, not certifications.
 - RBAC roles (Admin, Operator, Analyst, Viewer) are intended for covered routes; verify admin-only enforcement for mutating SSO/cloud-connector/API-key/webhook/workspace operations in the deployed build.

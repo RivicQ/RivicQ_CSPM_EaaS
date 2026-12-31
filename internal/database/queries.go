@@ -554,7 +554,8 @@ func (q *Queries) GetMetricsOverview(tenantID string) (map[string]interface{}, e
 		algorithms[algorithm] = count
 	}
 
-	complianceScore := 85.5
+	// No assets means nothing has been measured, so never report a passing score.
+	complianceScore := 0.0
 	if totalAssets > 0 {
 		complianceScore = (quantumSafeAssets / totalAssets) * 100
 	}

@@ -42,7 +42,7 @@ export const siteCardSx = {
   display: 'flex',
   flexDirection: 'column' as const,
   transition: 'border-color 0.18s ease',
-  '&:hover': { borderColor: 'rgba(255,255,255,0.28)' },
+  '&:hover': { borderColor: NEBULA.accentSoft },
 };
 
 const SitePage: React.FC<{
@@ -109,7 +109,7 @@ const SitePage: React.FC<{
           </Typography>
           <Typography
             sx={{
-              color: 'rgba(209,213,219,0.92)',
+              color: NEBULA.muted,
               fontSize: { xs: '1rem', md: '1.0625rem' },
               lineHeight: 1.65,
               mb: 3,
@@ -127,12 +127,9 @@ const SitePage: React.FC<{
                 sx={{
                   ...websiteCtaSx,
                   borderRadius: '10px',
-                  bgcolor: '#fff',
-                  color: '#0a0b0d',
                   fontWeight: 600,
                   textTransform: 'none',
                   minHeight: 44,
-                  '&:hover': { bgcolor: NEBULA.accent, color: '#fff' },
                 }}
               >
                 {primary.label}
@@ -146,12 +143,8 @@ const SitePage: React.FC<{
                 sx={{
                   ...websiteOutlineCtaSx(),
                   borderRadius: '10px',
-                  borderColor: NEBULA.lineHi,
-                  color: NEBULA.text,
                   textTransform: 'none',
                   minHeight: 44,
-                  bgcolor: 'rgba(255,255,255,0.03)',
-                  '&:hover': { borderColor: 'rgba(255,255,255,0.4)', bgcolor: 'rgba(255,255,255,0.06)' },
                 }}
               >
                 {secondary.label}
@@ -203,7 +196,7 @@ const SitePage: React.FC<{
                       <Typography sx={{ fontFamily: ARCHIFY_FONTS.title, fontWeight: 600, letterSpacing: '-0.02em', mb: 0.75 }}>
                         {b.title}
                       </Typography>
-                      <Typography variant="body2" sx={{ color: 'rgba(209,213,219,0.88)', lineHeight: 1.6, flex: 1 }}>
+                      <Typography variant="body2" sx={{ color: NEBULA.muted, lineHeight: 1.6, flex: 1 }}>
                         {b.body}
                       </Typography>
                     </Box>

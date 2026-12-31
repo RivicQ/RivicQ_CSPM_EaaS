@@ -3,6 +3,7 @@ package shared
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -10,27 +11,76 @@ import (
 )
 
 // SetupDashboardDemoRoutes registers enterprise-style dashboard endpoints for OSS/demo mode.
+// Outside demo mode the same routes answer with empty data, never simulated rows.
 func SetupDashboardDemoRoutes(router *gin.RouterGroup, logger *logrus.Logger) {
+	orEmpty := func(demo gin.HandlerFunc, empty gin.H) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			if demoModeEnabled() {
+				demo(c)
+				return
+			}
+			c.JSON(http.StatusOK, empty)
+		}
+	}
+	emptyAssets := gin.H{"assets": []gin.H{}, "total": 0, "source": "none"}
 	inventory := router.Group("/inventory")
 	{
-		inventory.GET("/assets", InventoryAssetsHandler(logger, demoInventoryAssets(logger)))
-		inventory.GET("/assets/:id", demoInventoryAsset(logger))
-		inventory.GET("/summary", InventorySummaryHandler(logger, demoInventorySummary(logger)))
-		inventory.GET("/crypto", InventoryAssetsHandler(logger, demoInventoryAssets(logger)))
+		inventory.GET("/assets", InventoryAssetsHandler(logger, orEmpty(demoInventoryAssets(logger), emptyAssets)))
+		inventory.GET("/assets/:id", func(c *gin.Context) {
+			if assets, ok := InventoryFromCBOMScans(c); ok {
+				for _, a := range assets {
+					if a["id"] == c.Param("id") {
+						c.JSON(http.StatusOK, a)
+						return
+					}
+				}
+			}
+			if demoModeEnabled() {
+				demoInventoryAsset(logger)(c)
+				return
+			}
+			c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		})
+		emptySummary := SummaryFromCBOMScans(nil)
+		emptySummary["source"] = "none"
+		delete(emptySummary, "last_scan_time")
+		inventory.GET("/summary", InventorySummaryHandler(logger, orEmpty(demoInventorySummary(logger), emptySummary)))
+		inventory.GET("/crypto", InventoryAssetsHandler(logger, orEmpty(demoInventoryAssets(logger), emptyAssets)))
 	}
 
-	router.GET("/cloud/resources/summary", demoCloudResourcesSummary(logger))
-	router.GET("/cloud/accounts", demoCloudAccounts(logger))
+	router.GET("/cloud/resources/summary", func(c *gin.Context) {
+		if assets, ok := InventoryFromCBOMScans(c); ok {
+			counts := map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0}
+			for _, f := range FindingsFromCBOMScans(c) {
+				if severity := strings.ToLower(fmt.Sprint(f["severity"])); severity != "" {
+					counts[severity]++
+				}
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"total_resources":   len(assets),
+				"by_provider":       SummaryFromCBOMScans(assets)["by_cloud_provider"],
+				"security_findings": counts,
+				"source":            "cbom_scans",
+			})
+			return
+		}
+		orEmpty(demoCloudResourcesSummary(logger), gin.H{
+			"total_resources": 0, "by_provider": gin.H{}, "source": "none",
+		})(c)
+	})
+	router.GET("/cloud/accounts", orEmpty(demoCloudAccounts(logger), gin.H{"accounts": []gin.H{}}))
 
 	compliance := router.Group("/compliance")
 	{
-		compliance.GET("/dashboard", demoComplianceDashboards(logger))
+		compliance.GET("/dashboard", orEmpty(demoComplianceDashboards(logger), gin.H{
+			"dashboards": []gin.H{}, "summary": gin.H{"frameworks_count": 0, "source": "none"},
+		}))
 	}
 
 	analytics := router.Group("/analytics")
 	{
-		analytics.POST("/insights", demoAnalyticsInsights(logger))
-		analytics.GET("/reports", demoAnalyticsReports(logger))
+		analytics.POST("/insights", orEmpty(demoAnalyticsInsights(logger), gin.H{"insights": []gin.H{}, "total": 0}))
+		analytics.GET("/reports", orEmpty(demoAnalyticsReports(logger), gin.H{"reports": []gin.H{}}))
 	}
 }
 

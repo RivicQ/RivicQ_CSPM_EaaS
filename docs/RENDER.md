@@ -21,7 +21,8 @@ This repo already contains everything Render needs:
    - `rivicq-api` (Web Service, `deploy/docker/Dockerfile.render`)
    - `rivicq-db` (Postgres)
 4. Click **Apply**. `JWT_SECRET` and `AUTH_BOOTSTRAP_PASSWORD` are generated
-   automatically; `DATABASE_URL` is wired to the Postgres connection string.
+   automatically; Render prompts for `AUTH_BOOTSTRAP_EMAIL`, and `DATABASE_URL` is
+   wired to the Postgres connection string.
 5. Wait for the deploy. The health check hits `/readyz`, which turns 200 only
    after migrations have applied against the database.
 
@@ -40,7 +41,7 @@ curl https://<your-app>.onrender.com/healthz
 # Auth smoke test (community edition accepts the bootstrap account)
 curl -X POST https://<your-app>.onrender.com/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@demo.rivicq.local","password":"<generated AUTH_BOOTSTRAP_PASSWORD>"}'
+  -d '{"email":"<AUTH_BOOTSTRAP_EMAIL>","password":"<generated AUTH_BOOTSTRAP_PASSWORD>"}'
 ```
 
 ## 3. Point the GitHub Pages app at it

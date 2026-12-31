@@ -12,10 +12,20 @@ This directory is the **educational** Python companion:
 | IBM Quantum Runtime | Enterprise Go provider, opt-in API key | Required for website or CBOM scans |
 
 ```bash
-python3 -m pip install -e sdk/python
-make quantum-test
+bash scripts/quantum-setup.sh      # creates .venv with pinned qiskit==2.6.3, qiskit-aer==0.18.4
+make quantum-test                  # Go + Python tests (.venv has Aer enabled)
+make quantum-benchmark             # writes docs/engineering/quantum-benchmark.json
 make quantum-analyse
 make quantum-analyse QUANTUM_REPORT=reports/security/rivicq-scan.json
+```
+
+Local Aer research experiments (Bell, Bernstein–Vazirani, Grover) and the
+crypto-agility planner / CycloneDX CBOM validator:
+
+```bash
+PYTHONPATH=sdk/python .venv/bin/python -m rivicq_qiskit.experiments --shots 2048 --seed 7
+PYTHONPATH=sdk/python .venv/bin/python -m rivicq_qiskit.agility report.json
+PYTHONPATH=sdk/python .venv/bin/python -m rivicq_qiskit.agility --cbom cbom.json
 ```
 
 ```python

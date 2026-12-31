@@ -55,7 +55,7 @@
 
   function detectPlatformUrl() {
     const host = window.location.hostname;
-    if (host.includes('github.io')) {
+    if (host === 'github.io' || host.endsWith('.github.io')) {
       const parts = window.location.pathname.split('/').filter(Boolean);
       const repo = parts[0] || 'RivicQ_CSPM_EaaS';
       // The SPA is deployed at the repo root. Its React Router basename is

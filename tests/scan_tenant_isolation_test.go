@@ -25,6 +25,7 @@ func scanTenantRouter(t *testing.T) (*gin.Engine, *authn.Service) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	t.Setenv("JWT_SECRET", scanTenantSecret)
+	t.Setenv("AUTH_BOOTSTRAP_EMAIL", "scan-tenant@example.com")
 	t.Setenv("AUTH_BOOTSTRAP_PASSWORD", testBootstrapPassword)
 	// These tests scan loopback on purpose to exercise tenant scoping. The
 	// production policy blocks loopback by default, so it is opted into here

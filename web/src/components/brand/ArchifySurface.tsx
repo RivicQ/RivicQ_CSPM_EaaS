@@ -125,6 +125,11 @@ const archifySurfaceCss = `
   .rvq-surface-rail-link:nth-of-type(4)::after { animation-delay: 0.4s; }
   .rvq-surface-rail-link:nth-of-type(6)::after { animation-delay: 0.6s; }
   .rvq-surface-rail-link:nth-of-type(8)::after { animation-delay: 0.8s; }
+  @media (max-width: 640px) {
+    .rvq-surface-rail { padding: 5px 8px; }
+    .rvq-surface-rail-label { margin-left: 4px; font-size: 6.5px; letter-spacing: 0.04em; }
+    .rvq-surface-rail-link { min-width: 4px; margin: 0 4px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .rvq-surface-backdrop::before,
     .rvq-surface-backdrop::after,

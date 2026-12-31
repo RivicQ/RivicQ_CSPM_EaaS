@@ -27,6 +27,7 @@ REQUIRED_VARS=(
   AWS_SECRET_ACCESS_KEY
   IBM_CLOUD_API_KEY
   IBM_HPCS_INSTANCE
+  AUTH_BOOTSTRAP_EMAIL
   AUTH_BOOTSTRAP_PASSWORD
 )
 
@@ -90,13 +91,24 @@ check_health() {
 # deployment does instead of curling an endpoint no unauthenticated caller may
 # reach.
 login_token() {
-  local email="${AUTH_BOOTSTRAP_EMAIL:-admin@rivicq.local}"
+  local email="${AUTH_BOOTSTRAP_EMAIL:-}"
   local password="${AUTH_BOOTSTRAP_PASSWORD:-}"
+  [[ -n "$email" ]] || die "AUTH_BOOTSTRAP_EMAIL is required for the scanner check"
   [[ -n "$password" ]] || return 1
-  curl -s --connect-timeout 5 -X POST "$API_URL/auth/login" \
+  local response token must_change
+  response=$(curl -s --connect-timeout 5 -X POST "$API_URL/auth/login" \
     -H 'Content-Type: application/json' \
-    --data "$(jq -n --arg e "$email" --arg p "$password" '{email: $e, password: $p}')" \
-    | jq -r '.access_token // empty'
+    --data "$(jq -n --arg e "$email" --arg p "$password" '{email: $e, password: $p}')")
+  token=$(jq -r '.access_token // empty' <<<"$response")
+  must_change=$(jq -r '.user.must_change_password // false' <<<"$response")
+  if [[ -z "$token" ]]; then
+    printf '%s' ""
+    return 0
+  fi
+  if [[ "$must_change" == "true" ]]; then
+    die "bootstrap admin must rotate its password before the scanner check"
+  fi
+  printf '%s' "$token"
 }
 
 check_scanner() {

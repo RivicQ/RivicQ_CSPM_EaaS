@@ -418,5 +418,12 @@ func coreMigrations() []Migration {
 				`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP WITH TIME ZONE;`,
 			},
 		},
+		{
+			ID:   "0010_authn_forced_password_rotation",
+			Name: "auth lifecycle: force bootstrap/default-password accounts to rotate before normal access",
+			Statements: []string{
+				`ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;`,
+			},
+		},
 	}
 }

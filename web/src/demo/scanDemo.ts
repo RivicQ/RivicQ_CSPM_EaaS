@@ -367,7 +367,9 @@ export function demoScanRespond(config: InternalAxiosRequestConfig): Promise<Axi
   return null;
 }
 
-const realAdapter: AxiosAdapter = axios.create().defaults.adapter as unknown as AxiosAdapter;
+// axios 1.x stores the default as a list of adapter names, so resolve it to a
+// callable. Calling the list directly breaks every request to a live backend.
+const realAdapter: AxiosAdapter = axios.getAdapter(axios.defaults.adapter);
 
 export const demoAwareAdapter: AxiosAdapter = (config) => {
   if (isDemoSessionActive()) {

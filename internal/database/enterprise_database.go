@@ -274,6 +274,14 @@ func RunEnterpriseMigrations(db *EnterpriseDB) error {
 			UNIQUE(provider, account_id)
 		);`,
 
+		// cloud_accounts is also created by the core migrations with a smaller
+		// column set, so align existing databases with the enterprise schema.
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS organization_id VARCHAR(100);`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS credentials_encrypted JSONB;`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS regions TEXT[];`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS services TEXT[];`,
+		`ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS last_scan_at TIMESTAMP WITH TIME ZONE;`,
+
 		`CREATE TABLE IF NOT EXISTS compliance_frameworks (
 			id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
 			tenant_id TEXT NOT NULL REFERENCES tenants(id),
@@ -457,6 +465,49 @@ func RunEnterpriseMigrations(db *EnterpriseDB) error {
 			response_body TEXT,
 			delivered_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 		);`,
+
+		// Enterprise connector framework. Credentials are sealed with
+		// AES-256-GCM (internal/connectors) and never stored in plaintext;
+		// the config column holds non-secret settings only.
+		`CREATE TABLE IF NOT EXISTS integration_connectors (
+			id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+			tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+			provider VARCHAR(64) NOT NULL,
+			name VARCHAR(255) NOT NULL,
+			environment VARCHAR(32) NOT NULL DEFAULT 'private',
+			base_url TEXT NOT NULL DEFAULT '',
+			config JSONB NOT NULL DEFAULT '{}'::jsonb,
+			credential_ciphertext TEXT NOT NULL DEFAULT '',
+			credential_hint VARCHAR(32) NOT NULL DEFAULT '',
+			oauth_authorized BOOLEAN NOT NULL DEFAULT FALSE,
+			status VARCHAR(24) NOT NULL DEFAULT 'active',
+			last_test_at TIMESTAMP WITH TIME ZONE,
+			last_test_status VARCHAR(24) NOT NULL DEFAULT '',
+			last_test_message TEXT NOT NULL DEFAULT '',
+			last_sync_at TIMESTAMP WITH TIME ZONE,
+			last_sync_status VARCHAR(24) NOT NULL DEFAULT '',
+			last_sync_error TEXT NOT NULL DEFAULT '',
+			token_expires_at TIMESTAMP WITH TIME ZONE,
+			created_by TEXT NOT NULL DEFAULT '',
+			created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+			UNIQUE (tenant_id, provider, name)
+		);`,
+
+		`CREATE TABLE IF NOT EXISTS integration_sync_runs (
+			id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+			connector_id UUID NOT NULL REFERENCES integration_connectors(id) ON DELETE CASCADE,
+			tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+			resource_type VARCHAR(80) NOT NULL,
+			status VARCHAR(24) NOT NULL,
+			payload_hash VARCHAR(64) NOT NULL DEFAULT '',
+			resource_count INT NOT NULL DEFAULT 0,
+			attempts INT NOT NULL DEFAULT 1,
+			http_status INT NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+			completed_at TIMESTAMP WITH TIME ZONE
+		);`,
 	}
 
 	for _, query := range queries {
@@ -501,6 +552,10 @@ func createEnterpriseIndexes(db *EnterpriseDB) error {
 		`CREATE INDEX IF NOT EXISTS idx_webhooks_tenant ON webhooks(tenant_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries(webhook_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_delivered ON webhook_deliveries(delivered_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_integration_connectors_tenant ON integration_connectors(tenant_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_integration_connectors_provider ON integration_connectors(provider);`,
+		`CREATE INDEX IF NOT EXISTS idx_integration_sync_runs_connector ON integration_sync_runs(connector_id, started_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_integration_sync_runs_tenant ON integration_sync_runs(tenant_id);`,
 	}
 
 	for _, idx := range indexes {

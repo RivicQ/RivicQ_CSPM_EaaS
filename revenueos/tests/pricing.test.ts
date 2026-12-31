@@ -106,6 +106,38 @@ describe("quotation totals", () => {
     expect(totals.currency).toBe("EUR");
   });
 
+  it.each([0, -1, 1.5, NaN, Infinity, 2 ** 31])("rejects quantity %s", (quantity) => {
+    expect(() =>
+      calculateQuotationTotals({ items: [{ quantity, unitAmount: 0 }], currency: "EUR" }),
+    ).toThrow();
+  });
+
+  it.each([-1, 1.5, NaN, Infinity, 2 ** 31])("rejects unit amount %s", (unitAmount) => {
+    expect(() =>
+      calculateQuotationTotals({ items: [{ quantity: 1, unitAmount }], currency: "EUR" }),
+    ).toThrow();
+  });
+
+  it("accepts free items and full discounts", () => {
+    const items = [{ quantity: 1, unitAmount: 0 }, { quantity: 2, unitAmount: 100 }];
+    expect(calculateQuotationTotals({ items, currency: "EUR", discountBps: 10_000 }).total).toBe(0);
+  });
+
+  it.each([-1, 10_001, 0.5])("rejects invalid rates of %s basis points", (rate) => {
+    const quote = { items: [{ quantity: 1, unitAmount: 100 }], currency: "EUR" };
+    expect(() => calculateQuotationTotals({ ...quote, taxRateBps: rate })).toThrow();
+    expect(() => calculateQuotationTotals({ ...quote, discountBps: rate })).toThrow();
+  });
+
+  it("checks storage limits for line amounts, subtotals and totals with tax", () => {
+    const max = { quantity: 1, unitAmount: 2 ** 31 - 1 };
+    const quote = { items: [max], currency: "EUR" };
+    expect(calculateQuotationTotals(quote).subtotal).toBe(max.unitAmount);
+    expect(() => calculateQuotationTotals({ ...quote, items: [{ ...max, quantity: 2 }] })).toThrow();
+    expect(() => calculateQuotationTotals({ ...quote, items: [max, max] })).toThrow();
+    expect(() => calculateQuotationTotals({ ...quote, taxRateBps: 1 })).toThrow();
+  });
+
   it("detects changed agreed prices", () => {
     expect(() => assertAgreedPriceUnchanged(10_000, 10_001)).toThrow("agreed quotation price");
   });

@@ -24,6 +24,9 @@ on:
         description: 'Helm release revision to rollback to (leave blank for previous revision)'
         required: false
 
+# Resolving the edition matrix needs no repository or identity access.
+permissions: {}
+
 jobs:
   resolve-editions:
     name: Resolve editions to rollback

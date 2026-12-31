@@ -76,6 +76,7 @@ const EMPTY_INVENTORY_SUMMARY = {
     databases: 0,
     identity: 0,
   },
+  by_cloud_provider: {},
   source: 'empty',
 } as unknown as typeof DEMO_INVENTORY_SUMMARY;
 
@@ -100,22 +101,22 @@ export function normalizeSummary(data: unknown): typeof DEMO_INVENTORY_SUMMARY {
     return isDemoSession() ? DEMO_INVENTORY_SUMMARY : EMPTY_INVENTORY_SUMMARY;
   }
   const d = data as Record<string, unknown>;
+  // Sample values may only fill gaps in an explicit demo; a real workspace
+  // starts from zero.
+  const base = isDemoSession() || d.demo_mode === true ? DEMO_INVENTORY_SUMMARY : EMPTY_INVENTORY_SUMMARY;
   if (!isDemoSession() && d.demo_mode !== true && d.source !== 'cbom_scans' && d.total_assets == null && d.totalAssets == null) {
     return EMPTY_INVENTORY_SUMMARY;
-  }
-  if (d.source === 'cbom_scans' && Number(d.total_assets ?? 0) === 0) {
-    return { ...DEMO_INVENTORY_SUMMARY, total_assets: 0, quantum_safe_count: 0, non_quantum_safe: 0, vulnerable_assets: 0, compliance_score: 0 };
   }
   const rawCategory = (d.by_category ?? d.byCategory ?? {}) as Record<string, number>;
   const rawCloud = (d.by_cloud_provider ?? d.byCloudProvider ?? {}) as Record<string, number>;
   return {
-    ...DEMO_INVENTORY_SUMMARY,
-    total_assets: Number(d.total_assets ?? d.totalAssets ?? DEMO_INVENTORY_SUMMARY.total_assets),
-    compliance_score: Number(d.compliance_score ?? d.complianceScore ?? DEMO_INVENTORY_SUMMARY.compliance_score),
-    by_category: { ...DEMO_INVENTORY_SUMMARY.by_category, ...rawCategory },
-    by_cloud_provider: { ...DEMO_INVENTORY_SUMMARY.by_cloud_provider, ...rawCloud },
-    quantum_safe_count: Number(d.quantum_safe_count ?? d.quantumSafeCount ?? DEMO_INVENTORY_SUMMARY.quantum_safe_count),
-    non_quantum_safe: Number(d.non_quantum_safe ?? d.nonQuantumSafe ?? DEMO_INVENTORY_SUMMARY.non_quantum_safe),
-    vulnerable_assets: Number(d.vulnerable_assets ?? d.vulnerableAssets ?? DEMO_INVENTORY_SUMMARY.vulnerable_assets),
+    ...base,
+    total_assets: Number(d.total_assets ?? d.totalAssets ?? base.total_assets),
+    compliance_score: Number(d.compliance_score ?? d.complianceScore ?? base.compliance_score),
+    by_category: { ...base.by_category, ...rawCategory },
+    by_cloud_provider: { ...base.by_cloud_provider, ...rawCloud },
+    quantum_safe_count: Number(d.quantum_safe_count ?? d.quantumSafeCount ?? base.quantum_safe_count),
+    non_quantum_safe: Number(d.non_quantum_safe ?? d.nonQuantumSafe ?? base.non_quantum_safe),
+    vulnerable_assets: Number(d.vulnerable_assets ?? d.vulnerableAssets ?? base.vulnerable_assets),
   };
 }

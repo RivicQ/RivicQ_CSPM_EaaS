@@ -1,6 +1,6 @@
-import { demoScanRespond, isDemoSessionActive } from './scanDemo';
+import { demoAwareAdapter, demoScanRespond, isDemoSessionActive } from './scanDemo';
 import { CLIENT_DEMO_TOKEN, DEMO_STORAGE_KEY } from './constants';
-import { InternalAxiosRequestConfig } from 'axios';
+import { AxiosHeaders, InternalAxiosRequestConfig } from 'axios';
 
 function cfg(partial: Partial<InternalAxiosRequestConfig> & { method: string; url: string; data?: unknown }): InternalAxiosRequestConfig {
   return { headers: {}, ...partial } as InternalAxiosRequestConfig;
@@ -13,6 +13,19 @@ describe('scanDemo adapter', () => {
 
   it('is inactive without a demo session', () => {
     expect(isDemoSessionActive()).toBe(false);
+  });
+
+  it('sends live requests to a real network adapter outside a demo session', async () => {
+    const open = jest.spyOn(XMLHttpRequest.prototype, 'open');
+    const send = jest.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function (this: XMLHttpRequest) {
+      this.dispatchEvent(new ProgressEvent('error'));
+    });
+    await expect(
+      demoAwareAdapter({ ...cfg({ method: 'get', url: 'http://localhost/api/v1/scans' }), headers: new AxiosHeaders() }),
+    ).rejects.toMatchObject({ code: 'ERR_NETWORK' });
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+    send.mockRestore();
   });
 
   it('matches demo routes when axios merges an absolute baseURL', async () => {

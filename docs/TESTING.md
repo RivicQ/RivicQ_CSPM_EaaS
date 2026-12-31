@@ -9,7 +9,7 @@ How we verify the engine, API, frontend, and datasets, and the rules reviewers e
 | Unit (pure engine) | `*_test.go` colocated with `internal/...` | `go test ./...` |
 | Go unit + race | `internal/auth`, `internal/api/shared`, `internal/intelligence`, `internal/api/enterprise`, `tests/` | `go test -count=1 -short` (+ `-race`) |
 | Integration (Postgres) | `tests/integration/integration_test.go`, `tests/enterprise/...` | `go test -tags integration` with `RIVICQ_TEST_DATABASE_URL` (Postgres 15 service in CI) |
-| Full server smoke | live fixture checks against running OSS/Enterprise | `./run-edition.sh`, `RIVICQ_SMOKE_URLS` in CI workflows when configured |
+| Full server smoke | live fixture checks against running OSS/Enterprise | `./run-edition.sh` with `JWT_SECRET` and `AUTH_BOOTSTRAP_*` set, `RIVICQ_SMOKE_URLS` in CI workflows when configured |
 | Dataset harness | `tests/dataset_harness_test.go` + `datasets/**/expected.json` | `make analyze-datasets` |
 | Benchmarks | `tests/bench/` (`BenchmarkAPICalls`, `BenchmarkDatasetGeneration`) | `go test -bench=.`; regression gate <= 20% vs `tests/benchmark-baseline.json` |
 | Scanner accuracy regression | harness on `fixtures/` + datasets | `docs/RIVICQ_SCANNER_ACCURACY.md` |

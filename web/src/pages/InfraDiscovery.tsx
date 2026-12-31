@@ -588,7 +588,7 @@ function ScanButton({ onScanComplete }: ScanButtonProps) {
       const resp = await fetch('/api/v1/demo/scan');
       if (resp.ok) {
         const data: ScanResult = await resp.json();
-        setEvents((prev) => [...prev, { kind: 'good', text: 'Live scan complete' }]);
+        setEvents((prev) => [...prev, { kind: 'note', text: 'Demo scan loaded (synthetic sample findings)' }]);
         onScanComplete(data);
       } else {
         setEvents((prev) => [...prev, { kind: 'note', text: 'Using seeded demo findings (backend not running)' }]);

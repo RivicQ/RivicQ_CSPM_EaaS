@@ -9,8 +9,8 @@ import (
 )
 
 type visitor struct {
-	count    int
-	lastSeen time.Time
+	count       int
+	windowStart time.Time
 }
 
 type RateLimiter struct {
@@ -36,7 +36,7 @@ func (rl *RateLimiter) cleanup() {
 		rl.mu.Lock()
 		now := time.Now()
 		for ip, v := range rl.visitors {
-			if now.Sub(v.lastSeen) > rl.window {
+			if now.Sub(v.windowStart) > rl.window {
 				delete(rl.visitors, ip)
 			}
 		}
@@ -52,17 +52,18 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	now := time.Now()
 
 	if !exists {
-		rl.visitors[ip] = &visitor{count: 1, lastSeen: now}
+		rl.visitors[ip] = &visitor{count: 1, windowStart: now}
 		return true
 	}
 
-	if now.Sub(v.lastSeen) > rl.window {
+	if now.Sub(v.windowStart) > rl.window {
 		v.count = 1
-		v.lastSeen = now
+		v.windowStart = now
 		return true
 	}
 
-	v.lastSeen = now
+	// The window is fixed: a blocked client recovers once it ends, even if it
+	// keeps polling meanwhile.
 	v.count++
 	return v.count <= rl.limit
 }

@@ -32,9 +32,10 @@ func Setup(router *gin.Engine, editionCfg *edition.Config, logger *logrus.Logger
 	router.Use(RequestID())
 	router.Use(SecurityHeaders())
 	router.Use(Audit(logger, db))
-	router.Use(RateLimit(editionCfg.Features.APIRateLimit))
-
+	// CORS runs first so preflights do not spend the caller's quota and a 429 is
+	// readable by the console instead of surfacing as a network error.
 	router.Use(CORS(DefaultCORSConfig()))
+	router.Use(RateLimit(editionCfg.Features.APIRateLimit))
 
 	router.Use(func(c *gin.Context) {
 		c.Header("X-CryptoBOM-Edition", string(editionCfg.Edition))
