@@ -35,10 +35,10 @@ const DemoEnvironmentBanner: React.FC = () => {
         Demo · labeled sample data. Actions do not touch customer estates.
       </Typography>
       <Stack direction="row" spacing={0.75}>
-        <Button size="small" onClick={() => navigate('/demo')} sx={{ minHeight: 28, textTransform: 'none' }}>
+        <Button size="small" onClick={() => navigate('/demo')} sx={{ minHeight: 28, textTransform: 'none', color: NEBULA.text }}>
           Trail
         </Button>
-        <Button size="small" onClick={() => navigate('/login')} sx={{ minHeight: 28, textTransform: 'none' }}>
+        <Button size="small" onClick={() => navigate('/login')} sx={{ minHeight: 28, textTransform: 'none', color: NEBULA.text }}>
           Sign in
         </Button>
         <Button
@@ -48,7 +48,7 @@ const DemoEnvironmentBanner: React.FC = () => {
             logout();
             navigate('/login', { replace: true });
           }}
-          sx={{ minHeight: 28, textTransform: 'none' }}
+          sx={{ minHeight: 28, textTransform: 'none', color: NEBULA.text }}
         >
           Exit
         </Button>
