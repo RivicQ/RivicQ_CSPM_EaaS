@@ -401,21 +401,22 @@ const AwsFields: React.FC<{
 };
 
 const JsonBlock: React.FC<{ label: string; value: unknown }> = ({ label, value }) => {
-  const [copied, setCopied] = useState(false);
+  const [copyLabel, setCopyLabel] = useState('Copy');
   const text = JSON.stringify(value, null, 2);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopyLabel('Copied');
     } catch {
-      setCopied(false);
+      setCopyLabel('Copy failed, select the text');
     }
+    window.setTimeout(() => setCopyLabel('Copy'), 3000);
   };
   return (
     <Box sx={{ mt: 1.5 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
         <Typography variant="subtitle2">{label}</Typography>
-        <Button size="small" color="inherit" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+        <Button size="small" color="inherit" onClick={copy}>{copyLabel}</Button>
       </Stack>
       <Box component="pre" sx={{ m: 0, maxHeight: 180, overflow: 'auto', fontSize: '0.75rem' }}>{text}</Box>
     </Box>

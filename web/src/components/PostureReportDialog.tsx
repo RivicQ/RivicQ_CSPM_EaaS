@@ -24,7 +24,7 @@ const SEVERITY_COLOR: Record<string, 'error' | 'warning' | 'info'> = { high: 'er
 
 const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | null; onClose: () => void }> = ({ connector, onClose }) => {
   const [report, setReport] = useState<PostureReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ severity: 'info' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
     if (!connector) return undefined;
@@ -33,7 +33,10 @@ const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | 
     setError(null);
     integrationService.connectorReport(connector.id)
       .then((res) => { if (!cancelled) setReport(res.data.report); })
-      .catch((e) => { if (!cancelled) setError(e?.response?.data?.message || 'Failed to load the scan report.'); });
+      .catch((e) => { if (!cancelled) setError({
+        severity: e?.response?.data?.error === 'report_not_found' ? 'info' : 'error',
+        message: e?.response?.data?.message || 'Failed to load the scan report.',
+      }); });
     return () => { cancelled = true; };
   }, [connector]);
 
@@ -44,7 +47,7 @@ const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | 
       <DialogTitle>Scan report: {connector?.name}</DialogTitle>
       <DialogContent dividers>
         {!report && !error && <LinearProgress />}
-        {error && <Alert severity="info">{error}</Alert>}
+        {error && <Alert severity={error.severity}>{error.message}</Alert>}
         {report && (
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary">
@@ -60,7 +63,7 @@ const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | 
             {failed.length > 0 && (
               <Alert severity="warning">
                 {failed.length} check(s) could not be read, so this report is incomplete.
-                <Box component="ul" sx={{ pl: 2, mb: 0, maxHeight: 160, overflow: 'auto' }}>
+                <Box component="ul" tabIndex={0} aria-label="Checks that could not be read" sx={{ pl: 2, mb: 0, maxHeight: 160, overflow: 'auto' }}>
                   {failed.map((c, i) => (
                     <li key={i}>
                       <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>
