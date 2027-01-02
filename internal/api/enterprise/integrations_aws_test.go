@@ -53,8 +53,12 @@ func TestPatchAWSNeverKeepsBothKindsOfAccess(t *testing.T) {
 	}
 }
 
-func TestAWSExternalIDIsPerTenant(t *testing.T) {
-	if awsExternalID("a") == awsExternalID("b") || awsExternalID("a") != awsExternalID("a") {
-		t.Error("external ID must be stable and unique per tenant")
+// Customers put this value in their AWS trust policy, so it must never change.
+func TestAWSExternalIDIsStableAndPerTenant(t *testing.T) {
+	if got := awsExternalID("a"); got != "rivicq-976c7600f260052ae21499f2fd26945e" {
+		t.Errorf("external ID changed: %s", got)
+	}
+	if awsExternalID("a") == awsExternalID("b") {
+		t.Error("two tenants share an external ID")
 	}
 }
