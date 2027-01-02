@@ -113,10 +113,16 @@ func Catalog() []Provider {
 		},
 		{
 			ID: "aws", Name: "AWS", Vendor: "Amazon Web Services", Category: "cloud",
-			Status: StatusLegacy, Auth: "iam_role_or_keys", Summary: "Cloud inventory, KMS and CloudHSM metadata through the existing cloud routes.",
-			DocsURL: "https://docs.aws.amazon.com/", Capabilities: []string{"cloud_inventory", "kms_metadata"},
-			Data: []string{"kms_keys", "cloudhsm", "resources"}, Requires: []string{"account", "credentials"},
-			Notes: []string{"Existing /cloud and /enterprise/aws routes; not managed by this connector framework."},
+			Status: StatusImplemented, Auth: "iam_access_key_or_role",
+			Summary:      "Read-only scan of one AWS account: keys, certificates, TLS, encryption at rest and public exposure.",
+			DocsURL:      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_create-console.html",
+			Capabilities: []string{"posture_scan", "health_check"},
+			Data:         []string{"kms_keys", "certificates", "load_balancers", "s3_buckets", "rds_instances", "ebs_volumes", "security_groups", "eks_clusters"},
+			Requires:     []string{"access_key_id + secret_access_key, or role_arn"},
+			Notes: []string{
+				"Describe, list and get calls only. Object contents, database rows, secrets and key material are never read.",
+				"Not covered: IAM users and policies, CloudTrail, Classic Load Balancers, CloudFront, and the account-wide S3 public access block.",
+			},
 		},
 		{
 			ID: "azure", Name: "Azure", Vendor: "Microsoft", Category: "cloud",

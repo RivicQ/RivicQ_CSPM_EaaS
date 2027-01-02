@@ -657,6 +657,8 @@ export const integrationService = {
   testConnector: (id: string) => api.post(`/integrations/connectors/${id}/test`),
   syncConnector: (id: string, options?: { force?: boolean }) =>
     api.post(`/integrations/connectors/${id}/sync`, options || {}),
+  awsSetup: () => api.get('/integrations/aws/setup'),
+  connectorReport: (id: string) => api.get(`/integrations/connectors/${id}/report`),
   connectorRuns: (id: string, params?: { limit?: number }) =>
     api.get(`/integrations/connectors/${id}/runs`, { params }),
   exchangeOAuthCode: (id: string, data: { code: string; source_id?: string; redirect_uri?: string }) =>

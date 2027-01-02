@@ -508,6 +508,17 @@ func RunEnterpriseMigrations(db *EnterpriseDB) error {
 			started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
 			completed_at TIMESTAMP WITH TIME ZONE
 		);`,
+
+		// Latest cloud posture report per connector. Resource metadata and
+		// findings only; never object contents, rows or key material.
+		`CREATE TABLE IF NOT EXISTS cloud_posture_reports (
+			connector_id UUID PRIMARY KEY REFERENCES integration_connectors(id) ON DELETE CASCADE,
+			tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+			provider VARCHAR(64) NOT NULL,
+			account_id VARCHAR(255) NOT NULL,
+			report JSONB NOT NULL,
+			completed_at TIMESTAMP WITH TIME ZONE NOT NULL
+		);`,
 	}
 
 	for _, query := range queries {
@@ -556,6 +567,7 @@ func createEnterpriseIndexes(db *EnterpriseDB) error {
 		`CREATE INDEX IF NOT EXISTS idx_integration_connectors_provider ON integration_connectors(provider);`,
 		`CREATE INDEX IF NOT EXISTS idx_integration_sync_runs_connector ON integration_sync_runs(connector_id, started_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_integration_sync_runs_tenant ON integration_sync_runs(tenant_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_cloud_posture_reports_tenant ON cloud_posture_reports(tenant_id);`,
 	}
 
 	for _, idx := range indexes {

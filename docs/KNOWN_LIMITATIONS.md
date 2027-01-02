@@ -80,6 +80,7 @@ and [EAAS_TESTING_CI.md](EAAS_TESTING_CI.md).
 
 ## Enterprise (private beta)
 
+- The AWS account scan does not cover IAM users and policies, CloudTrail, Classic Load Balancers, CloudFront or the account-wide S3 public access block, and has not run against a real AWS account yet. Google Cloud, Azure and IBM Cloud accounts are not scanned.
 - Cloud inventory and external connectors need real credentials; without them the UI/API should present unconfigured or empty states, not fabricated estates.
 - The open-source scanner benchmark (`scripts/run_oss_benchmark.py`, `docs/engineering/BENCHMARK_RESULTS.md`) records throughput and inventory on four pinned third-party corpora (downloaded at run time, SHA-256 verified). It does not measure precision/recall and timings vary with host load; the self-authored scanner corpus remains a regression harness only.
 - The Python quantum companion (`sdk/python`, Qiskit 2.6.3 / Aer 0.18.4 pinned on Python 3.13) runs local Aer simulations and deterministic crypto-agility/CBOM validation only. It does not execute on IBM Quantum hardware, does not break real cryptography, and is not required for production scoring (the Go `internal/quantum` layer is authoritative).

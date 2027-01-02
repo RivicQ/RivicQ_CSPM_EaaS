@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rivic-q/cryptobom-saas/internal/api/shared"
 	"github.com/rivic-q/cryptobom-saas/internal/auth"
+	"github.com/rivic-q/cryptobom-saas/internal/cloudposture"
 	"github.com/rivic-q/cryptobom-saas/internal/connectors"
 	"github.com/rivic-q/cryptobom-saas/internal/database"
 	"github.com/rivic-q/cryptobom-saas/internal/ibmconnectors"
@@ -51,6 +52,7 @@ func (h *IntegrationHandler) SetupRoutes(router *gin.RouterGroup, authMW gin.Han
 	{
 		g.GET("/catalog", h.ListIntegrationCatalog)
 		g.GET("/summary", h.GetIntegrationSummary)
+		g.GET("/aws/setup", h.GetAWSSetup)
 
 		g.GET("/connectors", h.ListIntegrationConnectors)
 		g.POST("/connectors", auth.RequireRole("admin"), h.CreateIntegrationConnector)
@@ -60,6 +62,7 @@ func (h *IntegrationHandler) SetupRoutes(router *gin.RouterGroup, authMW gin.Han
 		g.POST("/connectors/:id/test", auth.RequireRole("operator"), h.TestIntegrationConnector)
 		g.POST("/connectors/:id/sync", auth.RequireRole("operator"), h.SyncIntegrationConnector)
 		g.GET("/connectors/:id/runs", h.ListIntegrationSyncRuns)
+		g.GET("/connectors/:id/report", h.GetPostureReport)
 		g.POST("/connectors/:id/oauth/exchange", auth.RequireRole("admin"), h.ExchangeIntegrationOAuthCode)
 	}
 }
@@ -195,6 +198,8 @@ type integrationSettings struct {
 	InstanceID      string            `json:"instance_id,omitempty"`
 	IAMURL          string            `json:"iam_url,omitempty"`
 	APIVersion      string            `json:"api_version,omitempty"`
+	RoleARN         string            `json:"role_arn,omitempty"`
+	Regions         []string          `json:"regions,omitempty"`
 }
 
 type vantaCredentials struct {
@@ -236,6 +241,10 @@ type connectorFields struct {
 	Assignees       []string
 	SourceID        string
 	RedirectURI     string
+	AccessKeyID     string
+	SecretAccessKey string
+	RoleARN         string
+	Regions         []string
 	Status          string
 }
 
@@ -269,6 +278,8 @@ func prepareConnector(provider string, f connectorFields) (*normalizedConnector,
 		return prepareKeyProtect(f, name)
 	case "ibm_qradar":
 		return prepareQRadar(f, name)
+	case providerAWS:
+		return prepareAWS(f, name)
 	default:
 		p, ok := connectors.ProviderByID(provider)
 		if !ok {
@@ -736,6 +747,10 @@ type connectorRequest struct {
 	Assignees       []string          `json:"assignees"`
 	SourceID        string            `json:"source_id"`
 	RedirectURI     string            `json:"redirect_uri"`
+	AccessKeyID     string            `json:"access_key_id"`
+	SecretAccessKey string            `json:"secret_access_key"`
+	RoleARN         string            `json:"role_arn"`
+	Regions         []string          `json:"regions"`
 	Status          string            `json:"status"`
 }
 
@@ -761,6 +776,10 @@ type connectorUpdateRequest struct {
 	Assignees       *[]string          `json:"assignees"`
 	SourceID        *string            `json:"source_id"`
 	RedirectURI     *string            `json:"redirect_uri"`
+	AccessKeyID     *string            `json:"access_key_id"`
+	SecretAccessKey *string            `json:"secret_access_key"`
+	RoleARN         *string            `json:"role_arn"`
+	Regions         *[]string          `json:"regions"`
 }
 
 func (h *IntegrationHandler) CreateIntegrationConnector(c *gin.Context) {
@@ -802,6 +821,10 @@ func (h *IntegrationHandler) CreateIntegrationConnector(c *gin.Context) {
 		Assignees:       req.Assignees,
 		SourceID:        req.SourceID,
 		RedirectURI:     req.RedirectURI,
+		AccessKeyID:     req.AccessKeyID,
+		SecretAccessKey: req.SecretAccessKey,
+		RoleARN:         req.RoleARN,
+		Regions:         req.Regions,
 		Status:          req.Status,
 	}
 	if provider == "vanta" && strings.TrimSpace(fields.Environment) == "" {
@@ -910,6 +933,8 @@ func (h *IntegrationHandler) UpdateIntegrationConnector(c *gin.Context) {
 		Assignees:       existingConfig.Assignees,
 		SourceID:        existingConfig.SourceID,
 		RedirectURI:     existingConfig.RedirectURI,
+		RoleARN:         existingConfig.RoleARN,
+		Regions:         existingConfig.Regions,
 		Status:          row.Status,
 	}
 	switch row.Provider {
@@ -941,6 +966,13 @@ func (h *IntegrationHandler) UpdateIntegrationConnector(c *gin.Context) {
 		if v := patch.Host; v != nil {
 			fields.Host = *v
 		}
+	case providerAWS:
+		var creds awsCredentials
+		if err := h.decryptCredentials(row, &creds); err != nil {
+			integrationFail(c, http.StatusServiceUnavailable, "credential_decrypt_failed", "Stored credentials cannot be decrypted with the configured key.")
+			return
+		}
+		patchAWS(&fields, creds, patch)
 	}
 
 	if v := patch.Name; v != nil {
@@ -1226,6 +1258,7 @@ func (h *IntegrationHandler) TestIntegrationConnector(c *gin.Context) {
 	var settings integrationSettings
 	_ = json.Unmarshal(row.ConfigRaw, &settings)
 
+	verified := "Credentials verified against the provider API."
 	var tokenExpires *time.Time
 	switch row.Provider {
 	case "vanta":
@@ -1290,12 +1323,20 @@ func (h *IntegrationHandler) TestIntegrationConnector(c *gin.Context) {
 			integrationFail(c, http.StatusBadGateway, "ibm_qradar_failed", truncateMessage(err.Error(), 300))
 			return
 		}
+	case providerAWS:
+		account, err := h.verifyAWS(ctx, row, settings)
+		if err != nil {
+			h.recordTestResult(c, row, "failed", err.Error())
+			integrationFail(c, http.StatusBadGateway, "aws_failed", truncateMessage(err.Error(), 300))
+			return
+		}
+		verified = "Connected to AWS account " + account + ". Run a scan to check it."
 	default:
 		integrationFail(c, http.StatusUnprocessableEntity, "provider_not_supported", "This provider has no adapter in this build.")
 		return
 	}
 
-	message := "Credentials verified against the provider API."
+	message := verified
 	if tokenExpires != nil {
 		message = fmt.Sprintf("Credentials verified; access token valid until %s.", tokenExpires.UTC().Format(time.RFC3339))
 	}
@@ -1368,7 +1409,7 @@ type syncRequest struct {
 }
 
 // SyncIntegrationConnector pushes findings to Vanta or collects metadata from
-// IBM Key Protect / QRadar. Vanta syncs are state-of-world per resource type:
+// IBM Key Protect / QRadar, or scans an AWS account. Vanta syncs are state-of-world per resource type:
 // an empty finding set is refused rather than sending an empty payload.
 func (h *IntegrationHandler) SyncIntegrationConnector(c *gin.Context) {
 	if !abortIfNoDB(c, h.db) {
@@ -1549,20 +1590,44 @@ func (h *IntegrationHandler) SyncIntegrationConnector(c *gin.Context) {
 		items = normalized
 		responseKey = "offenses"
 
+	case providerAWS:
+		started := time.Now().UTC()
+		report, err := h.scanAWS(ctx, row, settings)
+		if err != nil {
+			runs = append(runs, h.insertRun(ctx, row.ID, tenantID, postureRunType, "failed", "", 0, 1, 0, err.Error(), started))
+			overallErr = err.Error()
+			break
+		}
+		runStatus := "success"
+		if report.Status != cloudposture.StatusComplete {
+			runStatus = "partial"
+			overallErr = fmt.Sprintf("%d of %d checks could not be read", report.Summary.ChecksFailed, len(report.Checks))
+		}
+		hash, _ := hashJSON([]any{report.Findings, report.Assets})
+		runs = append(runs, h.insertRun(ctx, row.ID, tenantID, postureRunType, runStatus, hash, len(report.Assets), 1, http.StatusOK, overallErr, started))
+		totalItems = len(report.Assets)
+		items = report
+		responseKey = "report"
+
 	default:
 		integrationFail(c, http.StatusUnprocessableEntity, "provider_not_supported", "This provider has no sync adapter in this build.")
 		return
 	}
 
-	failed := 0
+	failed, partial := 0, 0
 	for _, r := range runs {
-		if r.Status == "failed" {
+		switch r.Status {
+		case "failed":
 			failed++
+		case "partial":
+			partial++
 		}
 	}
 	status := "success"
 	if failed > 0 {
 		status = "failed"
+	} else if partial > 0 {
+		status = "partial"
 	} else if len(runs) == 0 && len(skipped) > 0 {
 		status = "skipped"
 		overallErr = "nothing was synchronized; configure the missing settings listed in skipped"
@@ -1579,7 +1644,8 @@ func (h *IntegrationHandler) SyncIntegrationConnector(c *gin.Context) {
 		h.updateSyncStatus(ctx, row.ID, tenantID, status, overallErr)
 	}
 	h.audit(c, tenantID, "integration.connector.synced", "integration_connector", row.ID,
-		map[bool]string{true: "success", false: "failure"}[status == "success"], map[bool]int{true: http.StatusOK, false: http.StatusBadGateway}[status == "success"])
+		map[bool]string{true: "success", false: "failure"}[status == "success" || status == "partial"],
+		map[bool]int{true: http.StatusOK, false: http.StatusBadGateway}[status == "success" || status == "partial"])
 
 	resp := gin.H{
 		"connector_id": row.ID,

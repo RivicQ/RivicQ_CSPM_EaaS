@@ -41,6 +41,10 @@ services:
         value: rivicq
       - key: JWT_SECRET
         generateValue: true
+      # Encrypts stored connector credentials, such as AWS access keys. Changing
+      # it makes saved credentials unreadable.
+      - key: RIVICQ_INTEGRATION_ENCRYPTION_KEY
+        generateValue: true
       - key: CORS_ORIGINS
         value: https://rivicq-enterprise.onrender.com
       # Taken from the running open source server, so nobody copies them by hand.
