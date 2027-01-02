@@ -65,6 +65,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
     edition,
     setEdition,
     isAuthenticated,
+    isDemo,
     supabaseEnabled,
     backendReachable,
   } = useAuth();
@@ -104,11 +105,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
   const editionLabel = edition === 'enterprise' ? 'Enterprise' : edition === 'professional' ? 'Professional' : 'Community';
 
   React.useEffect(() => {
-    if (isAuthenticated) {
+    // The sample demo is not an account: its visitors can still sign in here.
+    if (isAuthenticated && !isDemo) {
       const from = (location.state as any)?.from?.pathname || '/dashboard';
       navigate(from, { replace: true });
     }
-  }, [isAuthenticated, location.state, navigate]);
+  }, [isAuthenticated, isDemo, location.state, navigate]);
 
   React.useEffect(() => {
     setMode(defaultMode);
