@@ -54,6 +54,7 @@ import { integrationService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { isAdminRole, roleAtLeast } from '../../auth/roles';
 import { safeHttpsUrl } from '../../utils/safeUrl';
+import PostureReportDialog from '../../components/PostureReportDialog';
 
 type ProviderStatus = 'implemented' | 'legacy' | 'planned' | 'blocked';
 
@@ -85,6 +86,8 @@ interface ConnectorConfig {
   instance_id?: string;
   iam_url?: string;
   api_version?: string;
+  role_arn?: string;
+  regions?: string[];
 }
 
 interface Connector {
@@ -136,6 +139,13 @@ interface SyncRun {
   completed_at?: string;
 }
 
+interface AwsSetup {
+  policy: unknown;
+  external_id: string;
+  role_supported: boolean;
+  trust_policy?: unknown;
+}
+
 type Notice = { severity: 'success' | 'info' | 'warning' | 'error'; message: string };
 
 const STATUS_META: Record<string, { label: string; color: 'success' | 'warning' | 'error' | 'default' | 'info' }> = {
@@ -149,6 +159,7 @@ const STATUS_META: Record<string, { label: string; color: 'success' | 'warning' 
   failed: { label: 'Failed', color: 'error' },
   unchanged: { label: 'Unchanged', color: 'info' },
   skipped: { label: 'Skipped', color: 'warning' },
+  partial: { label: 'Partial', color: 'warning' },
 };
 
 const VANTA_RESOURCE_FIELDS: Array<{ key: string; label: string; privateOnly?: boolean }> = [
@@ -217,6 +228,11 @@ interface FormState {
   host: string;
   secToken: string;
   apiVersion: string;
+  awsAccess: 'key' | 'role';
+  accessKeyId: string;
+  secretAccessKey: string;
+  roleArn: string;
+  regions: string;
   externalUrlBase: string;
   owner: string;
   assignees: string;
@@ -241,6 +257,11 @@ const defaultFormState = (provider: string): FormState => ({
   host: '',
   secToken: '',
   apiVersion: '',
+  awsAccess: 'key',
+  accessKeyId: '',
+  secretAccessKey: '',
+  roleArn: '',
+  regions: '',
   externalUrlBase: 'https://rivicq.com',
   owner: '',
   assignees: '',
@@ -263,6 +284,9 @@ const formStateFromConnector = (c: Connector): FormState => {
     iamUrl: cfg.iam_url || '',
     host: c.provider === 'ibm_qradar' ? c.base_url || '' : '',
     apiVersion: cfg.api_version || '',
+    awsAccess: cfg.role_arn ? 'role' : 'key',
+    roleArn: cfg.role_arn || '',
+    regions: (cfg.regions || []).join(', '),
     externalUrlBase: cfg.external_url_base || 'https://rivicq.com',
     owner: cfg.owner || '',
     assignees: (cfg.assignees || []).join(', '),
@@ -272,6 +296,130 @@ const formStateFromConnector = (c: Connector): FormState => {
     resourceIds: { ...(cfg.resource_ids || {}) },
     enabled: c.status !== 'disabled',
   };
+};
+
+const AwsFields: React.FC<{
+  form: FormState;
+  update: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  isEdit: boolean;
+  hint?: string;
+}> = ({ form, update, isEdit, hint }) => {
+  const [setup, setSetup] = useState<AwsSetup | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    integrationService.awsSetup()
+      .then((res) => { if (!cancelled) setSetup(res.data); })
+      .catch((e) => { if (!cancelled) setSetupError(apiErrorMessage(e, 'Could not load the read-only policy.')); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const byRole = form.awsAccess === 'role';
+  return (
+    <>
+      <Grid item xs={12} md={6}>
+        <FormControl fullWidth size="small">
+          <InputLabel id="aws-access-label">Access</InputLabel>
+          <Select
+            labelId="aws-access-label"
+            label="Access"
+            value={form.awsAccess}
+            onChange={(e) => update('awsAccess', e.target.value as FormState['awsAccess'])}
+          >
+            <MenuItem value="key">Access key of a read-only user</MenuItem>
+            <MenuItem value="role" disabled={!setup?.role_supported && !byRole}>
+              IAM role{setup && !setup.role_supported ? ' (this server does not run in AWS)' : ''}
+            </MenuItem>
+          </Select>
+        </FormControl>
+      </Grid>
+      <Grid item xs={12} md={6}>
+        <TextField
+          label="Regions (optional)"
+          value={form.regions}
+          onChange={(e) => update('regions', e.target.value)}
+          placeholder="eu-west-1, us-east-1"
+          helperText="Blank scans every enabled region. S3 buckets are always checked in all regions."
+          fullWidth
+          size="small"
+        />
+      </Grid>
+      {byRole ? (
+        <Grid item xs={12}>
+          <TextField
+            label="Role ARN"
+            value={form.roleArn}
+            onChange={(e) => update('roleArn', e.target.value)}
+            placeholder="arn:aws:iam::123456789012:role/RivicQReadOnly"
+            fullWidth
+            size="small"
+            required
+          />
+        </Grid>
+      ) : (
+        <>
+          <Grid item xs={12} md={6}>
+            <TextField
+              label="Access key ID"
+              value={form.accessKeyId}
+              onChange={(e) => update('accessKeyId', e.target.value)}
+              placeholder={isEdit ? 'Leave blank to keep the stored key' : 'AKIA…'}
+              helperText={isEdit ? `Stored: ${hint || 'set'}` : undefined}
+              autoComplete="off"
+              fullWidth
+              size="small"
+              required={!isEdit}
+            />
+          </Grid>
+          <Grid item xs={12} md={6}>
+            <TextField
+              label="Secret access key"
+              type="password"
+              value={form.secretAccessKey}
+              onChange={(e) => update('secretAccessKey', e.target.value)}
+              helperText="Stored encrypted; never returned by the API."
+              autoComplete="new-password"
+              fullWidth
+              size="small"
+              required={!isEdit}
+            />
+          </Grid>
+        </>
+      )}
+      <Grid item xs={12}>
+        <Alert severity="info" sx={{ '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
+          Never use the keys of your root user or an administrator. In AWS, attach only the policy below to a new
+          {byRole ? ' role' : ' user'}. It can list and describe settings, and cannot change anything or read your data.
+          {setupError && <Typography variant="body2" color="error.main" sx={{ mt: 1 }}>{setupError}</Typography>}
+          {setup && <JsonBlock label="Read-only policy" value={setup.policy} />}
+          {byRole && setup?.trust_policy !== undefined && <JsonBlock label="Trust policy for the role" value={setup.trust_policy} />}
+        </Alert>
+      </Grid>
+    </>
+  );
+};
+
+const JsonBlock: React.FC<{ label: string; value: unknown }> = ({ label, value }) => {
+  const [copied, setCopied] = useState(false);
+  const text = JSON.stringify(value, null, 2);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Typography variant="subtitle2">{label}</Typography>
+        <Button size="small" color="inherit" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+      </Stack>
+      <Box component="pre" sx={{ m: 0, maxHeight: 180, overflow: 'auto', fontSize: '0.75rem' }}>{text}</Box>
+    </Box>
+  );
 };
 
 interface ConnectorDialogProps {
@@ -367,6 +515,27 @@ const ConnectorDialog: React.FC<ConnectorDialogProps> = ({ open, mode, providerI
       payload.host = form.host.trim();
       if (form.secToken.trim()) payload.sec_token = form.secToken.trim();
       payload.api_version = form.apiVersion.trim();
+    } else if (provider === 'aws') {
+      const accessKeyId = form.accessKeyId.trim();
+      const secretAccessKey = form.secretAccessKey.trim();
+      const hasStoredKey = isEdit && !connector?.config?.role_arn;
+      if (form.awsAccess === 'role') {
+        if (!form.roleArn.trim()) {
+          setError('Role ARN is required.');
+          return;
+        }
+        payload.role_arn = form.roleArn.trim();
+      } else {
+        if (!(accessKeyId && secretAccessKey) && !(hasStoredKey && !accessKeyId && !secretAccessKey)) {
+          setError('Access key ID and secret access key are both required.');
+          return;
+        }
+        if (accessKeyId) {
+          payload.access_key_id = accessKeyId;
+          payload.secret_access_key = secretAccessKey;
+        }
+      }
+      payload.regions = form.regions.split(',').map((s) => s.trim()).filter(Boolean);
     }
     if (isEdit) payload.status = form.enabled ? 'active' : 'disabled';
 
@@ -703,6 +872,10 @@ const ConnectorDialog: React.FC<ConnectorDialogProps> = ({ open, mode, providerI
             </>
           )}
 
+          {provider === 'aws' && (
+            <AwsFields form={form} update={update} isEdit={isEdit} hint={connector?.credential_hint} />
+          )}
+
           {isEdit && (
             <Grid item xs={12}>
               <FormControlLabel
@@ -1031,6 +1204,7 @@ const Integrations: React.FC = () => {
   const [formDialog, setFormDialog] = useState<{ mode: 'create' | 'edit'; providerId: string; connector?: Connector } | null>(null);
   const [oauthFor, setOauthFor] = useState<Connector | null>(null);
   const [historyFor, setHistoryFor] = useState<Connector | null>(null);
+  const [reportFor, setReportFor] = useState<Connector | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Connector | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -1087,7 +1261,15 @@ const Integrations: React.FC = () => {
       const data = res.data || {};
       const runs: SyncRun[] = data.runs || [];
       const status: string = data.status || 'unknown';
-      if (status === 'success') {
+      if (data.report) {
+        const s = data.report.summary;
+        setNotice({
+          severity: status === 'partial' ? 'warning' : 'success',
+          message: `${connector.name}: ${s.findings} finding(s) across ${s.assets} resource(s) in AWS account ${data.report.account}.${
+            status === 'partial' ? ` ${s.checks_failed} check(s) could not be read, so this is not the full picture.` : ''}`,
+        });
+        setReportFor(connector);
+      } else if (status === 'success') {
         setNotice({
           severity: 'success',
           message: `${connector.name}: sync ${status} — ${data.count ?? 0} item(s) across ${runs.length} run(s).`,
@@ -1143,7 +1325,7 @@ const Integrations: React.FC = () => {
     <PageFrame
       eyebrow="Connector hub"
       title="Integrations"
-      subtitle="Verified connectors for Vanta, IBM Key Protect and IBM QRadar. Credentials are sealed at rest and never returned by the API; synchronization reports exactly what was sent, skipped or refused."
+      subtitle="Connectors for AWS, Vanta, IBM Key Protect and IBM QRadar. Credentials are sealed at rest and never returned by the API; synchronization reports exactly what was sent, skipped or refused."
       action={
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
           <Button variant="outlined" size="small" startIcon={<Refresh />} onClick={() => loadAll()} disabled={loading}>
@@ -1236,7 +1418,7 @@ const Integrations: React.FC = () => {
                     <Extension sx={{ fontSize: 44, color: 'text.disabled', mb: 1 }} />
                     <Typography variant="h6" gutterBottom>No connectors configured for this tenant</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 560, mx: 'auto', mb: 2 }}>
-                      Available today: Vanta Build Integrations, IBM Key Protect metadata and IBM QRadar offenses.
+                      Available today: read-only AWS account scans, Vanta Build Integrations, IBM Key Protect metadata and IBM QRadar offenses.
                       Other vendors in the catalog are explicitly marked as planned or handled by legacy routes.
                     </Typography>
                     <Stack direction="row" spacing={1} justifyContent="center">
@@ -1287,6 +1469,11 @@ const Integrations: React.FC = () => {
                                 {c.provider === 'ibm_key_protect' && (
                                   <Typography variant="caption" color="text.secondary" display="block">
                                     instance: {c.config?.instance_id || '—'} · region: {c.config?.region || 'custom'}
+                                  </Typography>
+                                )}
+                                {c.provider === 'aws' && (
+                                  <Typography variant="caption" color="text.secondary" display="block">
+                                    {c.config?.role_arn || 'Access key'} · regions: {(c.config?.regions || []).join(', ') || 'all enabled'}
                                   </Typography>
                                 )}
                                 {c.provider === 'ibm_qradar' && (
@@ -1358,7 +1545,7 @@ const Integrations: React.FC = () => {
                                       </Button>
                                     </span>
                                   </Tooltip>
-                                  <Tooltip title={canOperate ? 'Push findings (Vanta) or collect metadata (IBM)' : 'Operator role required'}>
+                                  <Tooltip title={!canOperate ? 'Operator role required' : c.provider === 'aws' ? 'Scan the account now; this can take up to two minutes' : 'Push findings (Vanta) or collect metadata (IBM)'}>
                                     <span>
                                       <Button
                                         size="small"
@@ -1367,10 +1554,13 @@ const Integrations: React.FC = () => {
                                         disabled={!canOperate || isBusy || c.status === 'disabled'}
                                         onClick={() => handleSync(c)}
                                       >
-                                        Sync
+                                        {c.provider === 'aws' ? 'Scan' : 'Sync'}
                                       </Button>
                                     </span>
                                   </Tooltip>
+                                  {c.provider === 'aws' && (
+                                    <Button size="small" variant="outlined" onClick={() => setReportFor(c)}>Report</Button>
+                                  )}
                                   {isPublicVanta && (
                                     <Tooltip title={canManage ? 'Exchange a Vanta authorization code' : 'Admin role required'}>
                                       <span>
@@ -1421,7 +1611,9 @@ const Integrations: React.FC = () => {
                                   {c.provider === 'vanta' && c.status !== 'disabled'
                                     ? 'Sync sends the current findings as a state-of-world snapshot per mapped resource type.'
                                     : c.provider !== 'vanta'
-                                      ? 'Sync collects provider metadata only; nothing is written to the provider.'
+                                      ? (c.provider === 'aws'
+                                        ? 'Read-only scan; nothing is changed in AWS.'
+                                        : 'Sync collects provider metadata only; nothing is written to the provider.')
                                       : ''}
                                 </Typography>
                               </TableCell>
@@ -1463,6 +1655,7 @@ const Integrations: React.FC = () => {
       )}
 
       <OAuthDialog connector={oauthFor} onClose={() => setOauthFor(null)} onDone={onSaved} />
+      <PostureReportDialog connector={reportFor} onClose={() => setReportFor(null)} />
       <RunHistoryDialog connector={historyFor} onClose={() => setHistoryFor(null)} />
 
       <Dialog open={!!deleteTarget} onClose={deleting ? undefined : () => setDeleteTarget(null)} maxWidth="xs" fullWidth>

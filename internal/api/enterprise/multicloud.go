@@ -1,6 +1,7 @@
 package enterprise
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -271,12 +272,12 @@ func (h *MultiCloudHandler) SyncCloudAccount(c *gin.Context) {
 		return
 	}
 
-	h.logger.Info("Starting cloud account sync: ", accountID)
-
-	c.JSON(http.StatusOK, gin.H{
-		"status":     "sync_started",
+	// This list holds account names only, no credentials, so there is nothing
+	// to sync. Say so instead of reporting a scan that never runs.
+	c.JSON(http.StatusNotImplemented, gin.H{
+		"status":     "unavailable",
 		"account_id": accountID,
-		"message":    "Cloud account sync initiated",
+		"message":    "Nothing was scanned: this list stores account names, not credentials. To scan an AWS account, add an AWS connector under Integrations.",
 	})
 }
 
@@ -320,7 +321,7 @@ func (h *MultiCloudHandler) AWSScan(c *gin.Context) {
 	}
 	c.JSON(http.StatusServiceUnavailable, gin.H{
 		"status": "unavailable", "source": "unconfigured", "configured": false, "provider": "aws",
-		"capability": "cloud_scan", "message": "AWS scan unavailable: no live scan integration configured",
+		"capability": "cloud_scan", "message": "To scan an AWS account, add an AWS connector under Integrations and press Scan.",
 	})
 }
 
@@ -414,15 +415,27 @@ func (h *MultiCloudHandler) GetResourcesSummary(c *gin.Context) {
 		return
 	}
 	tenantID := tenantIDFor(c)
-	var total int
-	_ = h.db.QueryRow(`SELECT COUNT(*) FROM cloud_accounts WHERE tenant_id = $1`, tenantID).Scan(&total)
+	totals, err := loadPostureTotals(c.Request.Context(), h.db, tenantID)
+	if err != nil {
+		h.logger.WithError(err).Error("cloud resource summary failed")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to summarize cloud resources"})
+		return
+	}
+	message := "No cloud account has been scanned yet. Add an AWS connector under Integrations and press Scan."
+	if totals.Scanned > 0 {
+		message = fmt.Sprintf("Totals come from the latest scan of %d connected account(s).", totals.Scanned)
+		if totals.Partial > 0 {
+			message += fmt.Sprintf(" %d of them could not be read completely, so the real numbers may be higher.", totals.Partial)
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok", "source": "database",
-		"total_accounts":    total,
-		"by_provider":       gin.H{},
-		"by_service":        gin.H{},
-		"security_findings": gin.H{"critical": 0, "high": 0, "medium": 0, "low": 0},
+		"total_accounts":    totals.Accounts,
+		"total_resources":   totals.Resources,
+		"by_provider":       totals.ByProvider,
+		"by_service":        totals.ByService,
+		"security_findings": gin.H{"critical": 0, "high": totals.High, "medium": totals.Medium, "low": totals.Low},
 		"compliance":        gin.H{},
-		"message":           "Resource summary derived from configured cloud accounts only; no fabricated findings",
+		"message":           message,
 	})
 }
