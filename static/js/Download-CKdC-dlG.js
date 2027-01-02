@@ -1,0 +1,1 @@
+import{Cr as e,ii as t}from"./index-B0TsA2n0.js";var n=t(),r=e(n.jsx(`path`,{d:`M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z`}),`Download`);export{r as t};

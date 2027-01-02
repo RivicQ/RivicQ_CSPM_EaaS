@@ -1,0 +1,1 @@
+import"./rolldown-runtime-3_BB9ymo.js";import{ai as e,ii as n}from"./index-B0TsA2n0.js";import{t}from"./AuthPage-BJMo-Biw.js";e();var r=n(),i=()=>r.jsx(t,{defaultMode:`register`});export{i as default};
