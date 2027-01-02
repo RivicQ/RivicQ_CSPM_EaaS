@@ -1,0 +1,96 @@
+# Render blueprint for the RivicQ Enterprise server and its console.
+#
+# It runs beside render.yaml (the open source server), never instead of it. The
+# edition belongs to the server, not to the account, so each edition needs its
+# own address. Steps and the licence command: docs/RENDER.md, section 5.
+#
+# This pilot setup uses the open source server's database, so workspace members
+# are the same on both. Give a paying customer a separate database.
+
+services:
+  - type: web
+    name: rivicq-enterprise-api
+    runtime: docker
+    repo: https://github.com/RivicQ/RivicQ_CSPM_EaaS
+    plan: free
+    branch: main
+    dockerfilePath: ./deploy/docker/Dockerfile.enterprise
+    healthCheckPath: /readyz
+    envVars:
+      - key: CRYPTOBOM_ENV
+        value: production
+      # The Enterprise server reads CRYPTOBOM_PORT; Render expects the two to match.
+      - key: CRYPTOBOM_PORT
+        value: "10000"
+      - key: PORT
+        value: "10000"
+      - key: CRYPTOBOM_RATE_LIMIT
+        value: "600"
+      - key: DEMO_MODE
+        value: "false"
+      # Accounts come by invitation from an admin.
+      - key: AUTH_ALLOW_REGISTRATION
+        value: "false"
+      # Render prompts for these two. The server refuses to start without a
+      # valid, unexpired pair.
+      - key: CRYPTOBOM_LICENSE_KEY
+        sync: false
+      - key: CRYPTOBOM_LICENSE_SIGNING_KEY
+        sync: false
+      - key: CRYPTOBOM_LICENSE_TENANT_ID
+        value: rivicq
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://rivicq-enterprise.onrender.com
+      # Taken from the running open source server, so nobody copies them by hand.
+      - key: DATABASE_URL
+        fromService:
+          name: rivicq-api
+          type: web
+          envVarKey: DATABASE_URL
+      # The server wants a first admin. An account that already exists keeps its
+      # current password.
+      - key: AUTH_BOOTSTRAP_EMAIL
+        fromService:
+          name: rivicq-api
+          type: web
+          envVarKey: AUTH_BOOTSTRAP_EMAIL
+      - key: AUTH_BOOTSTRAP_PASSWORD
+        fromService:
+          name: rivicq-api
+          type: web
+          envVarKey: AUTH_BOOTSTRAP_PASSWORD
+      - key: GITHUB_TOKEN
+        fromService:
+          name: rivicq-api
+          type: web
+          envVarKey: GITHUB_TOKEN
+
+  - type: web
+    name: rivicq-enterprise
+    runtime: static
+    repo: https://github.com/RivicQ/RivicQ_CSPM_EaaS
+    branch: main
+    rootDir: web
+    buildCommand: npm ci --no-audit --no-fund && PUBLIC_URL=/platform REACT_APP_API_URL="https://${ENTERPRISE_API_HOST}/api/v1" npm run build && rm -rf site && mkdir site && mv build site/platform
+    staticPublishPath: ./site
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: REACT_APP_EDITION
+        value: enterprise
+      - key: GENERATE_SOURCEMAP
+        value: "false"
+      - key: ENTERPRISE_API_HOST
+        fromService:
+          name: rivicq-enterprise-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+    routes:
+      - type: redirect
+        source: /
+        destination: /platform/login
+      - type: rewrite
+        source: /platform/*
+        destination: /platform/index.html
