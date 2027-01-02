@@ -74,3 +74,29 @@ REACT_APP_API_URL=http://localhost:8080/api/v1 npm start
 ```
 
 Login with the bootstrap account, or use the app’s client-side demo mode.
+
+## 5. Run Enterprise beside it
+
+The edition belongs to the server, not to the account: everyone who signs in on
+the Enterprise server gets Enterprise, and everyone on the open source server
+gets Community. `deploy/render/enterprise.yaml` adds a second server and a
+console of its own. It uses the open source server's database, so the same
+members can sign in on both. Use a separate database for a paying customer.
+
+1. Make a licence on your own machine (valid for one year) and keep the signing
+   key private:
+
+   ```bash
+   KEY=$(openssl rand -hex 32); M="rivicq.$(( $(date +%s) + 31536000 ))"
+   SIG=$(printf '%s' "$M" | openssl dgst -sha256 -hmac "$KEY" | sed 's/.*= //')
+   echo "CRYPTOBOM_LICENSE_KEY=cryptobom-beta-v1.$M.$SIG"
+   echo "CRYPTOBOM_LICENSE_SIGNING_KEY=$KEY"
+   ```
+
+2. Render → **New +** → **Blueprint** → this repository, and set the Blueprint
+   path to `deploy/render/enterprise.yaml`. Paste the two values when prompted.
+3. Open the `rivicq-enterprise` site and sign in with an existing account.
+
+If Render gives the console another address than
+`https://rivicq-enterprise.onrender.com`, set `CORS_ORIGINS` on
+`rivicq-enterprise-api` to that address.
