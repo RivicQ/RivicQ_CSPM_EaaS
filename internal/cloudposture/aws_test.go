@@ -67,10 +67,12 @@ func (f *fakeAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	service := strings.SplitN(action, ":", 2)[0]
 	if denied {
+		if service == "kms" || service == "acm" || service == "eks" {
+			w.Header().Set("X-Amzn-Errortype", "AccessDeniedException")
+		}
 		w.WriteHeader(http.StatusForbidden)
 		switch service {
 		case "kms", "acm", "eks":
-			w.Header().Set("X-Amzn-Errortype", "AccessDeniedException")
 			_, _ = io.WriteString(w, `{"__type":"AccessDeniedException","message":"no"}`)
 		case "ec2":
 			_, _ = io.WriteString(w, `<Response><Errors><Error><Code>UnauthorizedOperation</Code><Message>no</Message></Error></Errors></Response>`)

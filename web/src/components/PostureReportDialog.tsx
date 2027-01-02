@@ -22,15 +22,23 @@ interface PostureReport {
 
 const SEVERITY_COLOR: Record<string, 'error' | 'warning' | 'info'> = { high: 'error', medium: 'warning', low: 'info' };
 
+// Four columns do not fit on a phone, so each finding becomes a block there.
+const STACK_ON_PHONES = {
+  '& thead': { display: { xs: 'none', md: 'table-header-group' } },
+  '& tbody tr': { display: { xs: 'block', md: 'table-row' }, py: { xs: 1, md: 0 }, borderBottom: 1, borderColor: 'divider' },
+  '& tbody td': { display: { xs: 'block', md: 'table-cell' }, border: 0, py: { xs: 0.5, md: 1 } },
+  '& th:nth-of-type(3)': { width: '28%' },
+};
+
 const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | null; onClose: () => void }> = ({ connector, onClose }) => {
   const [report, setReport] = useState<PostureReport | null>(null);
   const [error, setError] = useState<{ severity: 'info' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
-    if (!connector) return undefined;
-    let cancelled = false;
     setReport(null);
     setError(null);
+    if (!connector) return undefined;
+    let cancelled = false;
     integrationService.connectorReport(connector.id)
       .then((res) => { if (!cancelled) setReport(res.data.report); })
       .catch((e) => { if (!cancelled) setError({
@@ -78,7 +86,7 @@ const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | 
               <Alert severity={failed.length > 0 ? 'info' : 'success'}>No findings in the services that were read.</Alert>
             ) : (
               <TableContainer>
-                <Table size="small">
+                <Table size="small" sx={STACK_ON_PHONES}>
                   <TableHead>
                     <TableRow>
                       <TableCell>Severity</TableCell>
@@ -91,15 +99,15 @@ const PostureReportDialog: React.FC<{ connector: { id: string; name: string } | 
                     {report.findings.map((f) => (
                       <TableRow key={f.id}>
                         <TableCell><Chip size="small" color={SEVERITY_COLOR[f.severity] || 'info'} label={f.severity} /></TableCell>
-                        <TableCell sx={{ minWidth: 240 }}>
+                        <TableCell>
                           <Typography variant="body2" fontWeight={600}>{f.title}</Typography>
                           <Typography variant="caption" color="text.secondary">{f.description}</Typography>
                         </TableCell>
-                        <TableCell sx={{ minWidth: 200, overflowWrap: 'anywhere' }}>
+                        <TableCell sx={{ overflowWrap: 'anywhere' }}>
                           <Typography variant="caption" fontFamily="monospace" display="block">{f.resource}</Typography>
                           <Typography variant="caption" color="text.secondary">{f.region}</Typography>
                         </TableCell>
-                        <TableCell sx={{ minWidth: 220 }}><Typography variant="caption">{f.remediation}</Typography></TableCell>
+                        <TableCell><Typography variant="caption">{f.remediation}</Typography></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

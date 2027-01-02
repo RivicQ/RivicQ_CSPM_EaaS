@@ -32,7 +32,7 @@ func TestPatchAWSNeverKeepsBothKindsOfAccess(t *testing.T) {
 	stored := awsCredentials{AccessKeyID: "AKIAOLD", SecretAccessKey: "old"}
 
 	f := connectorFields{}
-	patchAWS(&f, stored, connectorUpdateRequest{RoleARN: str("role")})
+	patchAWS(&f, stored, connectorUpdateRequest{RoleARN: str("role"), SecretAccessKey: str("orphan")})
 	if f.RoleARN != "role" || f.AccessKeyID != "" || f.SecretAccessKey != "" {
 		t.Errorf("switch to role = %+v", f)
 	}

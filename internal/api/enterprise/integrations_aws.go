@@ -106,6 +106,9 @@ func patchAWS(f *connectorFields, stored awsCredentials, patch connectorUpdateRe
 	if v := patch.SecretAccessKey; v != nil && strings.TrimSpace(*v) != "" {
 		f.SecretAccessKey = *v
 	}
+	if f.AccessKeyID == "" {
+		f.SecretAccessKey = "" // never keep a secret beside a role
+	}
 }
 
 func (h *IntegrationHandler) awsConfig(row *connectorRow, settings integrationSettings) (cloudposture.AWSConfig, error) {

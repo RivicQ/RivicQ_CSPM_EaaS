@@ -660,11 +660,11 @@ func (s *awsScanner) scanSecurityGroups(ctx context.Context, region string) erro
 					}
 				}
 			}
+			id := aws.ToString(g.GroupId)
+			s.asset(Asset{Type: "security_group", ID: id, Name: aws.ToString(g.GroupName), Region: region})
 			if len(names) == 0 {
 				continue
 			}
-			id := aws.ToString(g.GroupId)
-			s.asset(Asset{Type: "security_group", ID: id, Name: aws.ToString(g.GroupName), Region: region})
 			s.finding(Finding{
 				RuleID: "aws-sg-open-admin-port", Severity: SeverityHigh, Region: region, Resource: id, ResourceType: "security_group",
 				Title:       "Security group opens sensitive ports to the internet",
